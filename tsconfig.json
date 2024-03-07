@@ -2,6 +2,8 @@
   "extends": "@tsconfig/react-native/tsconfig.json",
   "compilerOptions": {
     "baseUrl": "src",
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
     "paths": {
       "@app": ["app"],
       "@app/*": ["app/*"],
@@ -11,6 +13,12 @@
 
       "@components": ["components"],
       "@components/*": ["components/*"],
+
+      "@ui": ["ui"],
+      "@ui/*": ["ui/*"],
+
+      "@theme": ["theme"],
+      "@theme/*": ["theme/*"],
 
       "@constants": ["constants"],
       "@constants/*": ["constants/*"],

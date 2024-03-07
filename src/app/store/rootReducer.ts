@@ -1,15 +1,15 @@
 import { combineReducers } from '@reduxjs/toolkit';
-import { authSlice } from '../../features/Auth/authSlice';
+import { authSlice, authApi } from '@features/auth';
+import { profileApi } from '@features/profile';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
 import { persistReducer } from 'redux-persist';
-import { authApi } from '../../features/Auth/authApi';
+import { homeApi } from '@features/home';
 
 const persistConfig = {
   key: 'auth',
   version: 1,
   storage: AsyncStorage,
-  blacklist: ['isNewUser', 'renderResetPasswordScreen'],
+  blacklist: ['renderResetPasswordScreen'],
 };
 
 const authReducer = persistReducer(persistConfig, authSlice.reducer);
@@ -17,6 +17,8 @@ const authReducer = persistReducer(persistConfig, authSlice.reducer);
 const rootReducer = combineReducers({
   auth: authReducer,
   [authApi.reducerPath]: authApi.reducer,
+  [profileApi.reducerPath]: profileApi.reducer,
+  [homeApi.reducerPath]: homeApi.reducer,
 });
 
 export default rootReducer;

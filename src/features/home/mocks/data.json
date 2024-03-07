@@ -1,0 +1,84 @@
+{
+  "recommendedPlaces": [
+    {
+      "id": "sherp-001",
+      "name": "Sherp",
+      "type": "Armenian",
+      "distance": "4.4 km",
+      "rating": "4.5",
+      "reviewCount": 22,
+      "image": "placeholder_image_url/sherp.jpg"
+    },
+    {
+      "id": "nairi-002",
+      "name": "Nairi",
+      "type": "Armenian",
+      "distance": "3.2 km",
+      "rating": "4.6",
+      "reviewCount": 19,
+      "image": "placeholder_image_url/nairi.jpg"
+    },
+    {
+      "id": "lavash-003",
+      "name": "Lavash",
+      "type": "Armenian",
+      "distance": "5.0 km",
+      "rating": "4.7",
+      "reviewCount": 30,
+      "image": "placeholder_image_url/lavash.jpg"
+    },
+    {
+      "id": "ararat-004",
+      "name": "Ararat",
+      "type": "Armenian",
+      "distance": "2.5 km",
+      "rating": "4.8",
+      "reviewCount": 40,
+      "image": "placeholder_image_url/ararat.jpg"
+    }
+  ],
+  "cuisines": [
+    {
+      "id": "cuisine-armenian",
+      "name": "Armenian",
+      "icon": "placeholder_icon_url/armenian_cuisine.png"
+    },
+    {
+      "id": "cuisine-italian",
+      "name": "Italian",
+      "icon": "placeholder_icon_url/italian_cuisine.png"
+    },
+    {
+      "id": "cuisine-french",
+      "name": "French",
+      "icon": "placeholder_icon_url/french_cuisine.png"
+    },
+    {
+      "id": "cuisine-vegan",
+      "name": "Vegan",
+      "icon": "placeholder_icon_url/vegan_cuisine.png"
+    }
+  ],
+  "popularPlaces": [
+    {
+      "id": "popular-sherp-lounge",
+      "name": "Sherp Lounge",
+      "image": "placeholder_image_url/sherp_lounge.jpg"
+    },
+    {
+      "id": "popular-nairi-spot",
+      "name": "Nairi Spot",
+      "image": "placeholder_image_url/nairi_spot.jpg"
+    },
+    {
+      "id": "popular-lavash-bistro",
+      "name": "Lavash Bistro",
+      "image": "placeholder_image_url/lavash_bistro.jpg"
+    },
+    {
+      "id": "popular-ararat-valley",
+      "name": "Ararat Valley",
+      "image": "placeholder_image_url/ararat_valley.jpg"
+    }
+  ]
+}

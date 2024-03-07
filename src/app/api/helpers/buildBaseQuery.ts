@@ -6,7 +6,7 @@ import {
   FetchBaseQueryError,
 } from '@reduxjs/toolkit/query';
 import { API_BASE_URL } from '@env';
-import { RootState } from '@app/store/store';
+import { RootState } from '@app/store';
 
 type BaseQueryFunction = (
   prefix?: string,

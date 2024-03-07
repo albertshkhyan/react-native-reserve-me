@@ -8,11 +8,19 @@ Reactotron.setAsyncStorageHandler?.(AsyncStorage)
   .configure({ host: REACTOTRON_IP, port: 9090 })
   // .configure()
   .useReactNative({
+    asyncStorage: true, // Enable AsyncStorage
     networking: {
       // optionally, you can turn it off with false.
       ignoreUrls: /symbolicate/,
     },
+    editor: false, // Open file in editor
   })
   .use(reactotronRedux())
   .connect();
+
+if (__DEV__) {
+  console.tron = Reactotron;
+  console.tron.log('This is a log from Reactotron');
+}
+
 export default Reactotron;

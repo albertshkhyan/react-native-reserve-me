@@ -6,11 +6,9 @@ import {
 import { RequestError } from '@app/types/error';
 import { Mutex } from 'async-mutex';
 import buildBaseQuery from './buildBaseQuery';
-import { RootState } from '@app/store/store';
-import { ITokensPayload } from '@features/Auth/types';
-import { setTokens } from '@features/Auth';
-import { RequestErrorKey } from '@constants/requestError';
-import { logoutThunk } from '@features/Auth/authThunks';
+import { RootState } from '@app/store';
+import { ITokenResponse, logoutThunk, setTokens } from '@features/auth';
+import { RequestErrorKey } from '../../../constants/requestError';
 
 const mutex = new Mutex();
 
@@ -61,8 +59,8 @@ export const baseQueryWithReAuth: BaseQueryFunction = (prefix = '') => {
               );
 
               if (refreshResult.data) {
-                console.log('store new token', refreshResult.data);
-                api.dispatch(setTokens(refreshResult.data as ITokensPayload));
+                console.log('index new token', refreshResult.data);
+                api.dispatch(setTokens(refreshResult.data as ITokenResponse));
 
                 result = await baseQuery(args, api, extraOptions);
               } else {
