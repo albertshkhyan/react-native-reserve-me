@@ -8,11 +8,14 @@ import theme from '@app/theme';
 export const styles = StyleSheet.create({
   card: {
     width: Dimensions.get('window').width * 0.7, // 70% of the screen width
-    margin: normalizeVertical(10),
+    // marginRight: normalizeVertical(16),
     backgroundColor: theme.palette.common.gray[100],
     borderRadius: 8,
     overflow: 'hidden',
     flexDirection: 'column',
+  },
+  mostPopularCard: {
+    backgroundColor: '#1E3137',
   },
   image: {
     width: '100%',
@@ -30,9 +33,14 @@ export const styles = StyleSheet.create({
   },
   detailContainer: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
   },
   detailText: {
     marginLeft: 4,
+    fontSize: normalizeFont(15),
+  },
+  mostPopularText: {
+    color: theme.palette.common.white,
   },
 });

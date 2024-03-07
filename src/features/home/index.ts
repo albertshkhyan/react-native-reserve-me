@@ -1,4 +1,4 @@
-import Home from './components/Home';
+import Overview from './components/Overview';
 import { homeApi } from './api/home.api';
 
-export { Home, homeApi };
+export { Overview, homeApi };

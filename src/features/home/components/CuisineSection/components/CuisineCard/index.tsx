@@ -1,27 +1,23 @@
 import React, { FC } from 'react';
-import { ScrollView } from 'react-native';
-import { Flex } from '@components/FlexBox';
-import ShowMoreHeader from '../ShowMoreHeader';
-import CuisineCard from './components/CuisineCard';
-import { ICuisine } from '../../types/home-data.types';
+import { Image, TouchableOpacity } from 'react-native';
+import { FlexItem } from '@components/FlexBox';
+import { ICuisine } from '../../../../types/home-data.types';
 import { styles } from './styles';
+import Typography from '@ui/Typography';
 
-interface CuisineSectionProps {
-  cuisines: ICuisine[];
-  onShowMore: () => void;
+interface ICuisineCardProps {
+  cuisine: ICuisine;
 }
 
-const CuisineSection: FC<CuisineSectionProps> = ({ cuisines, onShowMore }) => {
+const CuisineCard: FC<ICuisineCardProps> = ({ cuisine }) => {
   return (
-    <Flex direction="column" style={styles.section}>
-      <ShowMoreHeader title="Cuisine" onShowMore={onShowMore} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        {cuisines.map(cuisine => (
-          <CuisineCard key={cuisine.id} cuisine={cuisine} />
-        ))}
-      </ScrollView>
-    </Flex>
+    <TouchableOpacity style={styles.cuisineCard}>
+      <Image source={{ uri: cuisine.image }} style={styles.cuisineImage} />
+      <FlexItem style={styles.infoContainer}>
+        <Typography style={styles.cuisineName}>{cuisine.name}</Typography>
+      </FlexItem>
+    </TouchableOpacity>
   );
 };
 
-export default CuisineSection;
+export default CuisineCard;

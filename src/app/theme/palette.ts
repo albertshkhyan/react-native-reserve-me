@@ -7,7 +7,7 @@ const common: CommonColors = {
   error: '#FF5733',
   gray: {
     50: '#FAFAFA',
-    100: '#F5F5F5',
+    100: '#F1F1F3',
     200: '#EEEEEE',
     300: '#C9C9CB',
     400: '#A8ADB1',

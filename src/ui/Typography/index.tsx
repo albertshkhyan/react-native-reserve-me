@@ -1,5 +1,11 @@
 import React from 'react';
-import { Text, StyleProp, TextStyle, TextProps } from 'react-native';
+import {
+  Text,
+  StyleProp,
+  TextStyle,
+  TextProps,
+  StyleSheet,
+} from 'react-native';
 import { useTheme } from '@hooks/useTheme';
 import appTheme from '@app/theme';
 import { resolveColor } from '@utils/resolveColor';
@@ -28,13 +34,14 @@ const Typography: React.FC<TypographyProps> = ({
 
   const resolvedColor = resolveColor(color, theme.palette);
 
-  const textStyle: TextStyle = {
-    ...(theme.typography[variant] || theme.typography.body1),
-    color: resolvedColor,
-    ...(typeof style === 'object' && style ? style : {}),
-  };
+  const combinedStyles = StyleSheet.flatten([
+    theme.typography[variant] || theme.typography.body1,
+    { color: resolvedColor },
+    style, // This will merge any additional styles passed in
+  ]);
+
   return (
-    <Text style={textStyle} {...props}>
+    <Text style={combinedStyles} {...props}>
       {children}
     </Text>
   );

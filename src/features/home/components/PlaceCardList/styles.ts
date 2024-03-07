@@ -2,12 +2,11 @@ import { StyleSheet } from 'react-native';
 import {
   normalizeFont,
   normalizeHorizontal,
-  normalizeVertical,
 } from '@utils/responsiveDesign.utils';
 
 export const styles = StyleSheet.create({
-  section: {
-    marginTop: normalizeVertical(20),
+  cardContainer: {
+    marginRight: normalizeHorizontal(16),
   },
   header: {
     fontSize: normalizeFont(19),

@@ -1,30 +1,44 @@
 import React, { FC } from 'react';
-import { ScrollView } from 'react-native';
-import { PlaceSection } from './components/RecommendedPlaceCard';
+import { ScrollView, View } from 'react-native';
+import PlaceCard from './components/PlaceCard';
 import { styles } from './styles';
 import { IPlace } from '../../types/home-data.types';
-import { Flex, FlexItem } from '@components/FlexBox';
+import { Flex } from '@components/FlexBox';
 import ShowMoreHeader from '../ShowMoreHeader';
+import { PlaceCardVariant } from '../../constants';
 
 interface RecommendedPlacesSectionProps {
-  places: IPlace[];
+  places?: IPlace[];
   onShowMore: () => void;
+  variant: PlaceCardVariant;
+  title: string;
 }
 
-const RecommendedPlacesSection: FC<RecommendedPlacesSectionProps> = ({
+const PlaceCardList: FC<RecommendedPlacesSectionProps> = ({
   places,
   onShowMore,
+  variant,
+  title,
 }) => {
+  if (!places) {
+    return null;
+  }
   return (
-    <Flex direction="column" style={styles.section}>
-      <ShowMoreHeader title="Recommended places" onShowMore={onShowMore} />
+    <Flex direction="column" gap={10}>
+      <ShowMoreHeader title={title} onShowMore={onShowMore} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        {places.map(place => (
-          <PlaceSection key={place.id} place={place} />
+        {places.map((place, index) => (
+          <View
+            key={place.id}
+            style={
+              index !== places.length - 1 ? styles.cardContainer : undefined
+            }>
+            <PlaceCard key={place.id} place={place} variant={variant} />
+          </View>
         ))}
       </ScrollView>
     </Flex>
   );
 };
 
-export default RecommendedPlacesSection;
+export default PlaceCardList;

@@ -7,7 +7,7 @@
       "distance": "4.4 km",
       "rating": "4.5",
       "reviewCount": 22,
-      "image": "placeholder_image_url/sherp.jpg"
+      "image": "https://t3.ftcdn.net/jpg/03/24/73/92/360_F_324739203_keeq8udvv0P2h1MLYJ0GLSlTBagoXS48.jpg"
     },
     {
       "id": "nairi-002",
@@ -16,7 +16,7 @@
       "distance": "3.2 km",
       "rating": "4.6",
       "reviewCount": 19,
-      "image": "placeholder_image_url/nairi.jpg"
+      "image": "https://images.pexels.com/photos/941861/pexels-photo-941861.jpeg?cs=srgb&dl=pexels-chan-walrus-941861.jpg&fm=jpg"
     },
     {
       "id": "lavash-003",
@@ -25,7 +25,7 @@
       "distance": "5.0 km",
       "rating": "4.7",
       "reviewCount": 30,
-      "image": "placeholder_image_url/lavash.jpg"
+      "image": "https://images.unsplash.com/photo-1552566626-52f8b828add9?q=80&w=1000&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8N3x8aG90ZWwlMjByZXN0YXVyYW50fGVufDB8fDB8fHww"
     },
     {
       "id": "ararat-004",
@@ -34,51 +34,67 @@
       "distance": "2.5 km",
       "rating": "4.8",
       "reviewCount": 40,
-      "image": "placeholder_image_url/ararat.jpg"
+      "image": "https://images.unsplash.com/photo-1552566626-52f8b828add9?q=80&w=1000&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8N3x8aG90ZWwlMjByZXN0YXVyYW50fGVufDB8fDB8fHww"
     }
   ],
   "cuisines": [
     {
       "id": "cuisine-armenian",
       "name": "Armenian",
-      "icon": "placeholder_icon_url/armenian_cuisine.png"
+      "image": "https://cdn-icons-png.flaticon.com/512/2751/2751566.png"
     },
     {
       "id": "cuisine-italian",
       "name": "Italian",
-      "icon": "placeholder_icon_url/italian_cuisine.png"
+      "image": "https://static.thenounproject.com/png/2207481-200.png"
     },
     {
       "id": "cuisine-french",
       "name": "French",
-      "icon": "placeholder_icon_url/french_cuisine.png"
+      "image": "https://cdn-icons-png.flaticon.com/512/193/193518.png"
     },
     {
       "id": "cuisine-vegan",
       "name": "Vegan",
-      "icon": "placeholder_icon_url/vegan_cuisine.png"
+      "image": "https://cdn-icons-png.flaticon.com/512/5299/5299758.png"
     }
   ],
   "popularPlaces": [
     {
       "id": "popular-sherp-lounge",
       "name": "Sherp Lounge",
-      "image": "placeholder_image_url/sherp_lounge.jpg"
+      "type": "Armenian",
+      "distance": "2.5 km",
+      "rating": "4.8",
+      "reviewCount": 40,
+      "image": "https://media-cdn.tripadvisor.com/media/photo-s/13/a0/96/3f/sherep-in-amiryan-street.jpg"
     },
     {
       "id": "popular-nairi-spot",
       "name": "Nairi Spot",
-      "image": "placeholder_image_url/nairi_spot.jpg"
+      "type": "Armenian",
+      "distance": "2.5 km",
+      "rating": "4.8",
+      "reviewCount": 40,
+      "image": "https://foodfuntravel.com/wp-content/uploads/2018/08/Old-Zanzegur-Tavern-Solitary-Wanderer-1024x768.jpg"
     },
     {
       "id": "popular-lavash-bistro",
       "name": "Lavash Bistro",
-      "image": "placeholder_image_url/lavash_bistro.jpg"
+      "type": "Armenian",
+      "distance": "2.5 km",
+      "rating": "4.8",
+      "reviewCount": 40,
+      "image": "https://absolutearmenia.com/wp-content/uploads/2020/01/vegan-and-vegetarian-food-in-yerevan-armenia-vegetarian-restaurants-yerevan-2.jpg"
     },
     {
       "id": "popular-ararat-valley",
       "name": "Ararat Valley",
-      "image": "placeholder_image_url/ararat_valley.jpg"
+      "type": "Armenian",
+      "distance": "2.5 km",
+      "rating": "4.8",
+      "reviewCount": 40,
+      "image": "https://media-cdn.tripadvisor.com/media/photo-s/03/b6/13/f1/ararat-restaurant.jpg"
     }
   ]
 }

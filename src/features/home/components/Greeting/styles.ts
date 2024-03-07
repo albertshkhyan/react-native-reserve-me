@@ -8,10 +8,7 @@ import Fonts from '@app/theme/fonts';
 
 export const styles = StyleSheet.create({
   container: {
-    // width: '100%',
-    // flex: 1,
-    backgroundColor: 'cyan',
-    padding: normalizeVertical(16),
+    paddingHorizontal: normalizeVertical(20),
   },
   greetingText: {
     fontSize: normalizeFont(24),

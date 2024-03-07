@@ -11,7 +11,7 @@ export interface IPlace {
 export interface ICuisine {
   id: string;
   name: string;
-  icon: string;
+  image: string;
 }
 
 export interface IHomeDataResponse {
