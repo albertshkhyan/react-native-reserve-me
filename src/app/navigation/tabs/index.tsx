@@ -5,7 +5,7 @@ import {
   normalizeVertical,
 } from '@utils/responsiveDesign.utils';
 import HomeTab from './HomeTab';
-import { TabParamList } from '../../../types/navigation';
+import { TabParamList } from '../../../libs/navigation';
 import HomeIcon from '@assets/icons/home-icon.svg';
 import SearchIcon from '@assets/icons/search-icon.svg';
 import ReservedIcon from '@assets/icons/empty-calendar-icon.svg';
@@ -14,6 +14,7 @@ import { useTheme } from '@hooks/useTheme';
 import SearchTab from '@app/navigation/tabs/SearchTab';
 import ReservedTab from '@app/navigation/tabs/ReservedTab';
 import SavedTab from '@app/navigation/tabs/SavedTab';
+import { AppTab } from '@app/navigation/constants';
 
 const Tab = createBottomTabNavigator<TabParamList>();
 
@@ -51,7 +52,7 @@ export const Tabs = () => {
         },
       }}>
       <Tab.Screen
-        name="homeTab"
+        name={AppTab.HOME}
         component={HomeTab}
         options={{
           tabBarActiveTintColor:
@@ -67,7 +68,7 @@ export const Tabs = () => {
       />
 
       <Tab.Screen
-        name="searchTab"
+        name={AppTab.SEARCH}
         component={SearchTab}
         options={{
           tabBarIcon: SearchIcon,
@@ -83,7 +84,7 @@ export const Tabs = () => {
       />
 
       <Tab.Screen
-        name="reservedTab"
+        name={AppTab.RESERVED}
         component={ReservedTab}
         options={{
           tabBarActiveTintColor:
@@ -99,7 +100,7 @@ export const Tabs = () => {
       />
 
       <Tab.Screen
-        name="savedTab"
+        name={AppTab.SAVED}
         component={SavedTab}
         options={{
           tabBarActiveTintColor:

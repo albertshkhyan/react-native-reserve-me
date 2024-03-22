@@ -1,10 +1,14 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
-import { IHomeDataResponse } from '../types/home-data.types';
-import mockBaseQuery from '@app/api/helpers/mockBaseQuery';
+import {
+  IHomeDataResponse,
+  IRestaurantQueryParams,
+} from '../types/home-data.types';
+import mockBaseQuery from '../__mocks__/mockBaseQuery';
+import { IRestaurant } from '../types/restaurants-data.types';
+import { IPaginatedResponse } from '@app/types/pagination';
 
 export const homeApi = createApi({
   reducerPath: 'homeApi',
-  // baseQuery: baseQueryWithReAuth('home'),
   baseQuery: mockBaseQuery,
   endpoints: builder => ({
     getHomeData: builder.query<IHomeDataResponse, void>({
@@ -13,7 +17,17 @@ export const homeApi = createApi({
         method: 'GET',
       }),
     }),
+    getRestaurants: builder.query<
+      IPaginatedResponse<IRestaurant>,
+      IRestaurantQueryParams
+    >({
+      query: params => ({
+        url: '/restaurant',
+        method: 'GET',
+        params,
+      }),
+    }),
   }),
 });
 
-export const { useLazyGetHomeDataQuery } = homeApi;
+export const { useLazyGetHomeDataQuery, useLazyGetRestaurantsQuery } = homeApi;

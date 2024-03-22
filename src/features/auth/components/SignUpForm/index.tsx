@@ -21,6 +21,7 @@ import { useTheme } from '@hooks/useTheme';
 import { useNavigation } from '@react-navigation/native';
 import useSignUp from '../../hooks/useSignUp';
 import { SignUpFormData } from '../../types/sign-up.types';
+import { GuestScreen, PrivateScreen } from '@app/navigation/constants';
 
 const SignUpForm = () => {
   const { theme } = useTheme();
@@ -214,7 +215,7 @@ const SignUpForm = () => {
                   </Typography>
 
                   <TouchableOpacity
-                    onPress={() => navigation.navigate('SignIn')}>
+                    onPress={() => navigation.navigate(GuestScreen.LOGIN)}>
                     <Typography color="common.gray[500]" variant="subtitle2">
                       Sign in
                     </Typography>

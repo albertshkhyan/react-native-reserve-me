@@ -20,6 +20,7 @@ import LockeIcon from '@assets/icons/lock.svg';
 import LogoSmall from '@assets/logos/logo-small.svg';
 import { useNavigation } from '@react-navigation/native';
 import useSignIn from '../../hooks/useSignIn';
+import { GuestScreen } from '@app/navigation/constants';
 
 const SignInForm = () => {
   const { theme } = useTheme();
@@ -180,7 +181,8 @@ const SignInForm = () => {
               <Typography color="common.gray[400]">
                 Don’t have an account?
               </Typography>
-              <TouchableOpacity onPress={() => navigation.navigate('SignUp')}>
+              <TouchableOpacity
+                onPress={() => navigation.navigate(GuestScreen.REGISTER)}>
                 <Typography color="common.gray[500]">Create account</Typography>
               </TouchableOpacity>
             </Flex>

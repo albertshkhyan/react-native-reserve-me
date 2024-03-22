@@ -1,9 +1,11 @@
 {
   "extends": "@tsconfig/react-native/tsconfig.json",
   "compilerOptions": {
+    "lib": ["dom", "es2015"],
     "baseUrl": "src",
     "resolveJsonModule": true,
     "esModuleInterop": true,
+    "types": ["google.maps", "jest", "node"],
     "paths": {
       "@app": ["app"],
       "@app/*": ["app/*"],
@@ -26,12 +28,18 @@
       "@hooks": ["hooks"],
       "@hooks/*": ["hooks/*"],
 
+
+      "@types": ["types"],
+      "@types/*": ["types/*"],
+
       "@features": ["features"],
       "@features/*": ["features/*"],
 
       "@utils": ["utils"],
       "@utils/*": ["utils/*"]
     },
-    "typeRoots": ["./src/types"]
+    "typeRoots": [
+      "./src/libs"
+    ]
   }
 }
