@@ -4,7 +4,7 @@ import { authApi } from '../api/auth.api';
 import { clear } from '../index';
 
 export const logoutThunk = createAsyncThunk(
-  'auth/logoutThunk',
+  'guest/logoutThunk',
   async (_: undefined, thunkAPI) => {
     const state = thunkAPI.getState() as RootState;
 
@@ -16,13 +16,12 @@ export const logoutThunk = createAsyncThunk(
   },
 );
 
-
 // export const fetchUser = createAsyncThunk<UserProfileResponse, undefined, { state: RootState }>(
-//     'auth/fetchUserProfile',
+//     'guest/fetchUserProfile',
 //     async (_, thunkAPI) => {
 //         try {
 //             const state = thunkAPI.getState();
-//             const accessToken = state.auth.accessToken;
+//             const accessToken = state.guest.accessToken;
 //             if (!accessToken) {
 //                 throw new Error('Access token is not available.');
 //             }

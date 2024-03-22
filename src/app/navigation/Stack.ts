@@ -1,5 +1,5 @@
-import {createStackNavigator} from '@react-navigation/stack';
-import {RootStackParamList} from '../../types/navigation';
+import { createStackNavigator } from '@react-navigation/stack';
+import { RootStackParamList } from '../../libs/navigation';
 
 const Stack = createStackNavigator<RootStackParamList>();
 

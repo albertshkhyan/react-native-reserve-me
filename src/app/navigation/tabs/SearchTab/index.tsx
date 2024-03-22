@@ -1,14 +1,15 @@
 import React from 'react';
-import {screenOptions} from '../index';
+import { screenOptions } from '../index';
 import SearchScreen from './screens/SearchScreen';
 import Stack from '@app/navigation/Stack';
+import { PrivateScreen } from '@app/navigation/constants';
 
 const SearchTab = () => {
-    return (
-        <Stack.Navigator screenOptions={screenOptions}>
-            <Stack.Screen name="Search" component={SearchScreen}/>
-        </Stack.Navigator>
-    );
+  return (
+    <Stack.Navigator screenOptions={screenOptions}>
+      <Stack.Screen name={PrivateScreen.SEARCH} component={SearchScreen} />
+    </Stack.Navigator>
+  );
 };
 
 export default SearchTab;

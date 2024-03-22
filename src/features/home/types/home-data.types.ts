@@ -1,3 +1,5 @@
+import { IPagination } from '@app/types/pagination';
+
 export interface IPlace {
   id: string;
   name: string;
@@ -18,4 +20,8 @@ export interface IHomeDataResponse {
   recommendedPlaces: IPlace[];
   cuisines: ICuisine[];
   popularPlaces: IPlace[];
+}
+
+export interface IRestaurantQueryParams extends IPagination {
+  key?: string;
 }

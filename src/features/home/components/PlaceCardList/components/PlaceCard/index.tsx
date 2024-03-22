@@ -1,15 +1,15 @@
+import { FC } from 'react';
 import { Image, TouchableOpacity } from 'react-native';
 import { Flex, FlexItem } from '@components/FlexBox';
-import { FC } from 'react';
 import { styles } from './styles';
 import { IPlace } from '../../../../types/home-data.types';
-import DinnerIcon from '@assets/icons/dinner-icon.svg';
-import NavigationIcon from '@assets/icons/navigation-icon.svg';
-import StarFilledIcon from '@assets/icons/star-filled-icon.svg';
-import BookmarkFilledIcon from '@assets/icons/bookmark-filled-icon.svg';
 import { PlaceCardVariant } from '../../../../constants';
 import Typography from '@ui/Typography';
 import theme from '@app/theme';
+import BookmarkIconButton from '../IconButton/BookmarkIconButton';
+import LocationIconButton from '../IconButton/LocationIconButton';
+import NavigationIconButton from '../IconButton/NavigationIconButton';
+import RatingIconButton from '../IconButton/RatingIconButton';
 
 interface IPlaceCardProps {
   place: IPlace;
@@ -18,6 +18,10 @@ interface IPlaceCardProps {
 
 const PlaceCard: FC<IPlaceCardProps> = ({ place, variant }) => {
   const isMostPopularVariant = variant === PlaceCardVariant.MostPopular;
+  const color = isMostPopularVariant
+    ? theme.palette.common.white
+    : theme.palette.primary;
+
   return (
     <TouchableOpacity
       style={[styles.card, isMostPopularVariant && styles.mostPopularCard]}>
@@ -37,58 +41,35 @@ const PlaceCard: FC<IPlaceCardProps> = ({ place, variant }) => {
                 {place.name}
               </Typography>
             </TouchableOpacity>
-            <TouchableOpacity>
-              <BookmarkFilledIcon
-                color={isMostPopularVariant ? '#82FFFF' : '#C9C9CB'}
-              />
-            </TouchableOpacity>
+
+            <BookmarkIconButton
+              color={color}
+              onPress={() => console.log('Click on bookmark')}
+            />
           </Flex>
 
           <Flex justify="space-between" direction="row" align="center">
-            <TouchableOpacity style={styles.detailContainer}>
-              <DinnerIcon
-                color={
-                  isMostPopularVariant ? theme.palette.common.white : '#1D1D1F'
-                }
-              />
-              <Typography
-                style={[
-                  styles.detailText,
-                  isMostPopularVariant && styles.mostPopularText,
-                ]}>
-                {place.type}
-              </Typography>
-            </TouchableOpacity>
+            <LocationIconButton
+              color={color}
+              onPress={() => console.log(`Click on ${place.type}`)}
+              locationText={place.type || ''}
+            />
 
-            <TouchableOpacity style={styles.detailContainer}>
-              <NavigationIcon
-                color={
-                  isMostPopularVariant ? theme.palette.common.white : '#1D1D1F'
-                }
-              />
-              <Typography
-                style={[
-                  styles.detailText,
-                  isMostPopularVariant && styles.mostPopularText,
-                ]}>
-                {place.distance}
-              </Typography>
-            </TouchableOpacity>
+            <NavigationIconButton
+              color={color}
+              onPress={() => console.log(`Click on ${place.distance}`)}
+              distanceText={place.distance || ''}
+            />
 
-            <TouchableOpacity style={styles.detailContainer}>
-              <StarFilledIcon
-                color={
-                  isMostPopularVariant ? theme.palette.common.white : '#1D1D1F'
-                }
-              />
-              <Typography
-                style={[
-                  styles.detailText,
-                  isMostPopularVariant && styles.mostPopularText,
-                ]}>
-                {place.rating && `${place.rating} (${place.reviewCount})`}
-              </Typography>
-            </TouchableOpacity>
+            <RatingIconButton
+              color={color}
+              onPress={() =>
+                console.log(
+                  `Click on rating: ${place.rating} (${place.reviewCount})`,
+                )
+              }
+              ratingText={`${place.rating} (${place.reviewCount})`}
+            />
           </Flex>
         </Flex>
       </FlexItem>

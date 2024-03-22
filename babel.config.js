@@ -17,6 +17,7 @@ module.exports = {
           '@utils': './src/utils',
           '@theme': './src/theme',
           '@constants': './src/constants',
+          '@types': './src/types',
         },
       },
     ],

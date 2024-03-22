@@ -31,15 +31,15 @@ export const styles = StyleSheet.create({
     color: theme.palette.primary,
     marginTop: normalizeVertical(4),
   },
-  detailContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  detailText: {
-    marginLeft: 4,
-    fontSize: normalizeFont(15),
-  },
+  // detailContainer: {
+  //   flexDirection: 'row',
+  //   alignItems: 'center',
+  //   gap: 4,
+  // },
+  // detailText: {
+  //   marginLeft: 4,
+  //   fontSize: normalizeFont(15),
+  // },
   mostPopularText: {
     color: theme.palette.common.white,
   },

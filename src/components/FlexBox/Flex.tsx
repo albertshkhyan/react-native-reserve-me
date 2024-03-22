@@ -32,44 +32,16 @@ const Flex: React.FC<FlexProps> = ({
   style = {},
   children,
 }) => {
-  const isRow = direction === 'row' || direction === 'row-reverse';
-  const normalizedGap = isRow
-    ? normalizeHorizontal(gap)
-    : normalizeVertical(gap);
-
-  const childrenWithGap = React.Children.map(children, (child, index) => {
-    return (
-      <View
-        style={{
-          ...(isRow
-            ? {
-                marginRight:
-                  index !== React.Children.count(children) - 1
-                    ? normalizedGap
-                    : 0,
-              }
-            : {}),
-          ...(!isRow
-            ? {
-                marginBottom:
-                  index !== React.Children.count(children) - 1
-                    ? normalizedGap
-                    : 0,
-              }
-            : {}),
-        }}>
-        {child}
-      </View>
-    );
-  });
-
   const flexStyle: ViewStyle = {
     flexDirection: direction,
     justifyContent: justify,
     alignItems: align,
+    gap: direction.startsWith('row')
+      ? normalizeHorizontal(gap)
+      : normalizeVertical(gap),
   };
 
-  return <View style={[flexStyle, style]}>{childrenWithGap}</View>;
+  return <View style={[flexStyle, style]}>{children}</View>;
 };
 
 export default Flex;

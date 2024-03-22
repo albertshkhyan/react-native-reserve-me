@@ -8,6 +8,7 @@ import { SignUpFormData } from '../types/sign-up.types';
 import useToast from '@hooks/useToast';
 import { useNavigation } from '@react-navigation/native';
 import { getDeviceInfo } from '@utils/getDeviceInfo';
+import { GuestScreen } from '@app/navigation/constants';
 
 const useSignUp = () => {
   const { showToast } = useToast();
@@ -23,7 +24,7 @@ const useSignUp = () => {
       text1: 'Registration Successful!',
       text2: 'You are now signed up and logged in.',
       visibilityTime: 3000,
-      onShow: () => navigation.navigate('SignIn'),
+      onShow: () => navigation.navigate(GuestScreen.LOGIN),
     });
   };
 

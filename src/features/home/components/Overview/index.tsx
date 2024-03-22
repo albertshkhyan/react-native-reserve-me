@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 import { useLazyGetHomeDataQuery } from '../../api/home.api';
 import Greeting from '../Greeting';
@@ -6,7 +6,6 @@ import SearchBar from '../SearchBar';
 import { styles } from './styles';
 import { Flex, FlexItem } from '@components/FlexBox';
 import PlaceCardList from '../PlaceCardList';
-import { useCallback, useEffect, useState } from 'react';
 import { PlaceCardVariant } from '../../constants';
 import {
   formatDateToReadableString,
@@ -18,78 +17,34 @@ import {
   SafeAreaView,
   ScrollView,
   TouchableOpacity,
-  View,
 } from 'react-native';
 import SwipeableModal from '@components/modals/SwipeableModal';
 import Typography from '@ui/Typography';
+import { useNavigation } from '@react-navigation/native';
+import { AppTab, PrivateScreen, PrivateTabs } from '@app/navigation/constants';
 
-// const isoDateString = '2024-02-29T05:14:35.165Z';
 const isoDateString = getYesterdayInISO();
 
 const Overview = () => {
+  const navigation = useNavigation();
+
   const [trigger, { data, isLoading }] = useLazyGetHomeDataQuery();
 
-  // const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
-  // const [numberOfGuests] = useState(2);
-  // // const [bookingDate] = useState('Today');
-  // // const [bookingTime] = useState('19:30');
-  //
-  // const [bookingDate, setBookingDate] = useState(
-  //   formatDateToReadableString(isoDateString).split(',')[0],
-  // );
-  // const [bookingTime, setBookingTime] = useState(
-  //   formatDateToReadableString(isoDateString).split(',')[1].trim(),
-  // );
-
-  // State for modal visibility
-  const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
-
-  // State for filter inputs
-  const [numberOfGuests, setNumberOfGuests] = useState(2);
-  const [bookingDate, setBookingDate] = useState('2024-03-04'); // Set default date
-  const [bookingTime, setBookingTime] = useState('09:41'); // Set default time
-  const [location, setLocation] = useState('Example Location');
-
-  const handleSearchPress = () => {
-    // Open the modal
-    // Handle the main search action when the user presses the search bar
-    // This could trigger a search based on the selected parameters
-    setIsFilterModalVisible(true);
-  };
-
-  // const [location] = useState('Sherep');
-  // const [places, setPlaces] = useState<IPlace[]>([]);
-
   useEffect(() => {
-    // Trigger the query on component mount or based on some other logic
     trigger();
-  }, [trigger]);
+  }, []);
 
-  // useEffect(() => {
-  //   if (data) {
-  //     // Assume your API data structure has a 'recommendedPlaces' field
-  //     setPlaces(data.recommendedPlaces);
-  //   }
-  // }, [data]);
-
-  // const handleGuestsPress = () => {
-  //   // Handle press action for guests icon
-  //   // This could open a modal for the user to select the number of guests
-  // };
-  //
-  // const handleCalendarPress = () => {
-  //   // Handle press action for calendar icon
-  //   // This could open a date picker
-  // };
-  //
-  // const handleClockPress = () => {
-  //   // Handle press action for clock icon
-  //   // This could open a time picker
-  // };
+  const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
 
   const handleShowMorePlaces = () => {
     // Handle press action for location icon
     // This could open a location picker or search interface
+    // navigation.navigate(PrivateScreen.SEARCH);
+
+    navigation.navigate(PrivateTabs, {
+      screen: AppTab.SEARCH,
+      params: { screen: PrivateScreen.SEARCH },
+    });
   };
 
   const handleFilterConfirm = () => {
@@ -138,7 +93,10 @@ const Overview = () => {
             onShowMore={handleShowMorePlaces}
           />
 
-          <CuisineSection onShowMore={() => {}} cuisines={data?.cuisines} />
+          <CuisineSection
+            onShowMore={handleShowMorePlaces}
+            cuisines={data?.cuisines}
+          />
 
           <PlaceCardList
             title={'Most popular'}
