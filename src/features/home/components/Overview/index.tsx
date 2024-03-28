@@ -32,6 +32,18 @@ const Overview = () => {
 
   useEffect(() => {
     trigger();
+
+    const fetchData = async () => {
+      // try {
+      //   const response = await fetch('/home');
+      //   const data = await response.json();
+      //   console.log('dsaf2323 data', data); // Do something with the fetched data
+      // } catch (e) {
+      //   console.log('dsaf2323 error', e);
+      // }
+    };
+
+    fetchData();
   }, []);
 
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);

@@ -2,7 +2,7 @@ import React, { FC } from 'react';
 import { ScrollView, View } from 'react-native';
 import PlaceCard from './components/PlaceCard';
 import { styles } from './styles';
-import { IPlace } from '../../types/home-data.types';
+import { IPlace } from '../../types/home-model.types';
 import { Flex } from '@components/FlexBox';
 import ShowMoreHeader from '../ShowMoreHeader';
 import { PlaceCardVariant } from '../../constants';

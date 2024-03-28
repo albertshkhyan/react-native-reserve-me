@@ -7,7 +7,7 @@ import { styles } from './styles';
 interface INavigationIconButtonProps {
   color: string;
   onPress: () => void;
-  distanceText: number;
+  distanceText?: number;
 }
 
 const NavigationIconButton = ({

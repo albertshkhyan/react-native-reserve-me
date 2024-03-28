@@ -1,7 +1,7 @@
 import { BaseQueryFn } from '@reduxjs/toolkit/query';
-import { mockRestaurants } from '../__mocks__/restaurant.mock';
-import { IHomeDataResponse } from '../types/home-data.types';
+import { IHomeDataResponse } from '../types/home-model.types';
 import mockData from './data.json';
+import { mockRestaurants } from '../../../mocks/faker/restaurants.faker';
 
 const mockBaseQuery: BaseQueryFn<
   { url: string; method: string; body?: any; params?: any },

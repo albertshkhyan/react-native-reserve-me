@@ -4,7 +4,7 @@ export interface IPlace {
   id: string;
   name: string;
   type?: string;
-  distance?: string;
+  distance?: number;
   rating?: string;
   reviewCount?: number;
   image: string;

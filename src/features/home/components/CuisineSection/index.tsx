@@ -3,7 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { Flex, FlexItem } from '@components/FlexBox';
 import ShowMoreHeader from '../ShowMoreHeader';
 import CuisineCard from './components/CuisineCard';
-import { ICuisine } from '../../types/home-data.types';
+import { ICuisine } from '../../types/home-model.types';
 import { styles } from './styles';
 
 interface CuisineSectionProps {

@@ -3,6 +3,12 @@ module.exports = {
   plugins: [
     ['module:react-native-dotenv'],
     [
+      '@babel/plugin-transform-private-methods',
+      {
+        loose: true,
+      },
+    ],
+    [
       'module-resolver',
       {
         root: ['./src'],

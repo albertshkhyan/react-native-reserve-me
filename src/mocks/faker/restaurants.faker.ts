@@ -1,5 +1,5 @@
 import { faker } from '@faker-js/faker';
-import { IRestaurant } from '../types/restaurants-data.types';
+import { IRestaurant } from '@features/home';
 
 const generateRestaurant = (): IRestaurant => {
   return {
@@ -17,6 +17,12 @@ const generateRestaurant = (): IRestaurant => {
     createdAt: faker.date.past(),
     updatedAt: faker.date.recent(),
     deletedAt: faker.datatype.boolean() ? faker.date.recent() : undefined,
+    imageUrl: faker.image.food(),
+    address: faker.address.streetAddress(),
+    distanceFromUser: faker.datatype.number({ min: 1, max: 100 }),
+    rating:
+      parseFloat(faker.random.numeric(2, { allowLeadingZeros: false })) / 10,
+    reviewCount: faker.datatype.number({ min: 1, max: 1000 }),
   };
 };
 

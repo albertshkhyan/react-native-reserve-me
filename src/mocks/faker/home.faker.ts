@@ -1,5 +1,9 @@
 import { faker } from '@faker-js/faker';
-import { IPlace, ICuisine, IHomeDataResponse } from '../types/home-data.types'; // Adjust the path as necessary
+import {
+  IPlace,
+  ICuisine,
+  IHomeDataResponse,
+} from '@features/home/types/home-model.types'; // Adjust the path as necessary
 
 const placeTypes = ['Cafe', 'Restaurant', 'Bistro', 'Pub'];
 const cuisineTypes = ['Italian', 'French', 'Japanese', 'American', 'Mexican'];
@@ -9,7 +13,7 @@ const generatePlace = (): IPlace => {
     id: faker.string.uuid(),
     name: faker.company.name(),
     type: placeTypes[Math.floor(Math.random() * placeTypes.length)],
-    distance: `${faker.number.bigInt({ min: 1, max: 20 })} km`,
+    distance: faker.number.int({ min: 1, max: 20 }),
     rating: faker.number.float({ min: 0, max: 5 }).toFixed(1),
     reviewCount: faker.number.float({ min: 10, max: 1000 }),
     image: faker.image.urlLoremFlickr({
