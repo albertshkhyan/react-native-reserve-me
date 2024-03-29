@@ -10,7 +10,7 @@ interface CuisineFilterProps {
   optionStyle?: ViewStyle;
 }
 
-const FilterOption: FC<{
+const CuisineOption: FC<{
   label: string;
   onPress: () => void;
   selected: boolean;
@@ -23,7 +23,7 @@ const FilterOption: FC<{
   </TouchableOpacity>
 );
 
-const CuisineFilter: FC<CuisineFilterProps> = ({
+const SelectorCuisine: FC<CuisineFilterProps> = ({
   selectedOptions,
   setSelectedOptions,
   options,
@@ -32,7 +32,7 @@ const CuisineFilter: FC<CuisineFilterProps> = ({
   return (
     <>
       {options.map((option, index) => (
-        <FilterOption
+        <CuisineOption
           key={index}
           label={option}
           onPress={() => {
@@ -52,4 +52,4 @@ const CuisineFilter: FC<CuisineFilterProps> = ({
   );
 };
 
-export default CuisineFilter;
+export default SelectorCuisine;

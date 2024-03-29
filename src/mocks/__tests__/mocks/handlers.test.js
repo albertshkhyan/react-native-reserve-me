@@ -1,4 +1,4 @@
-import { rest } from 'msw';
+import { http } from 'msw';
 import { setupServer } from 'msw/node';
 import { handlers } from '../../handlers';
 
@@ -23,7 +23,7 @@ describe('MSW handlers', () => {
 
     // Add a request handler for the home data endpoint
     server.use(
-      rest.get(url, (req, res, ctx) => {
+      http.get(url, (req, res, ctx) => {
         return res(ctx.status(200), ctx.json(mockHomeDataResponse));
       }),
     );
@@ -52,7 +52,7 @@ describe('MSW handlers', () => {
 
     // Add a request handler for the restaurant data endpoint
     server.use(
-      rest.get(url, (req, res, ctx) => {
+      http.get(url, (req, res, ctx) => {
         return res(
           ctx.status(200),
           ctx.json({
@@ -62,7 +62,7 @@ describe('MSW handlers', () => {
         );
       }),
     );
-
+    console.log('koko url', url);
     // Perform the GET request to the mock server
     const response = await fetch(url);
 

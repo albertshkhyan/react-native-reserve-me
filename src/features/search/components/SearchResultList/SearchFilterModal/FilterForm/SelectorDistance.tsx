@@ -10,7 +10,7 @@ interface DistanceFilterProps {
   maximumDistance?: number;
 }
 
-const DistanceFilter: React.FC<DistanceFilterProps> = ({
+const SelectorDistance: React.FC<DistanceFilterProps> = ({
   onDistanceChange,
   initialMinDistance = 0,
   initialMaxDistance = 500,
@@ -62,4 +62,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default DistanceFilter;
+export default SelectorDistance;

@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
 import { Text, TouchableOpacity, ScrollView } from 'react-native';
-import { Picker } from '@react-native-picker/picker';
-import DistanceFilter from '../FilterForm/DistanceFilter';
+import SelectorDistance from './SelectorDistance';
 import { styles } from './styles';
-import CuisineFilter from './CuisineFilter';
+import SelectorCuisine from './SelectorCuisine';
+import SelectorSort from './SelectorSort';
+import {
+  MAX_DISTANCE,
+  MIN_DISTANCE,
+} from '../../../../constants/distance.constant';
+import { SortCriteria } from '../../../../enums/sort.enum';
 
 interface Filter {
   cuisine: string[];
@@ -18,8 +23,13 @@ interface FilterFormProps {
 
 const FilterForm: React.FC<FilterFormProps> = ({ onClose, onApply }) => {
   const [selectedCuisine, setSelectedCuisine] = useState<Array<string>>([]);
-  const [distance, setDistance] = useState({ min: 50, max: 500 });
-  const [selectedSort, setSelectedSort] = useState('Newest');
+  const [distance, setDistance] = useState({
+    min: MIN_DISTANCE,
+    max: MAX_DISTANCE,
+  });
+  const [selectedSort, setSelectedSort] = useState<SortCriteria>(
+    SortCriteria.Newest,
+  );
   const handleApplyFilters = () => {
     const filters = {
       cuisine: selectedCuisine,
@@ -33,10 +43,10 @@ const FilterForm: React.FC<FilterFormProps> = ({ onClose, onApply }) => {
     <ScrollView contentContainerStyle={styles.formContainer}>
       <Text style={styles.title}>Filter your search</Text>
       {/* Location */}
-      <Text style={styles.label}>Erevan</Text>{' '}
+      <Text style={styles.label}>Yerevan</Text>{' '}
       {/* This could be dynamic based on user location or selection */}
       {/* Cuisine Selection */}
-      <CuisineFilter
+      <SelectorCuisine
         selectedOptions={selectedCuisine}
         setSelectedOptions={setSelectedCuisine}
         options={[
@@ -50,27 +60,27 @@ const FilterForm: React.FC<FilterFormProps> = ({ onClose, onApply }) => {
         optionStyle={styles.option} // Optional: Pass custom styles for options
       />
       <Text style={styles.label}>Distance</Text>
-      <DistanceFilter
+      <SelectorDistance
         onDistanceChange={distanceRange => {
           setDistance({ min: distanceRange.min, max: distanceRange.max });
         }}
         initialMinDistance={50}
-        initialMaxDistance={500}
-        minimumDistance={0}
-        maximumDistance={500}
+        initialMaxDistance={MAX_DISTANCE}
+        minimumDistance={MIN_DISTANCE}
+        maximumDistance={MAX_DISTANCE}
       />
-      <Text style={styles.distanceText}>
-        Min: {distance.min}m - Max: {distance.max}m
-      </Text>
       {/* Sorting */}
-      <Text style={styles.label}>Sort by</Text>
-      <Picker
-        selectedValue={selectedSort}
-        onValueChange={itemValue => setSelectedSort(itemValue)}>
-        {['Newest', 'Oldest', 'Rating'].map((option, index) => (
-          <Picker.Item key={index} label={option} value={option} />
-        ))}
-      </Picker>
+      {/*<Text style={styles.label}>Sort by</Text>*/}
+      {/*<Picker*/}
+      {/*  selectedValue={selectedSort}*/}
+      {/*  onValueChange={itemValue => setSelectedSort(itemValue)}>*/}
+      {/*  {['Newest', 'Oldest', 'Rating'].map((option, index) => (*/}
+      {/*    <Picker.Item key={index} label={option} value={option} />*/}
+      {/*  ))}*/}
+      {/*</Picker>*/}
+      <SelectorSort
+        onSortChange={sortType => setSelectedSort(sortType)} // Handle sorting option change
+      />
       {/* Action Buttons */}
       <TouchableOpacity style={styles.button} onPress={handleApplyFilters}>
         <Text style={styles.buttonText}>Search</Text>
