@@ -25,11 +25,16 @@ const RestaurantCard: FC<IRestaurantCardProps> = ({ restaurant }) => {
 
       <View style={styles.infoContainer}>
         <View style={styles.topRow}>
-          <TouchableOpacity>
-            <Typography style={styles.name}>
-              {restaurant.restaurantName}
-            </Typography>
-          </TouchableOpacity>
+          <View style={styles.nameContainer}>
+            <TouchableOpacity>
+              <Typography
+                ellipsizeMode="tail"
+                numberOfLines={1}
+                style={styles.name}>
+                {restaurant.restaurantName}
+              </Typography>
+            </TouchableOpacity>
+          </View>
 
           <BookmarkIconButton
             color={theme.palette.primary}

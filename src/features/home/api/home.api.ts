@@ -3,9 +3,10 @@ import {
   IHomeDataResponse,
   IRestaurantQueryParams,
 } from '../types/home-model.types';
-import mockBaseQuery from '../__mocks__/mockBaseQuery';
+// import mockBaseQuery from '../__mocks__/mockBaseQuery';
 import { IRestaurant } from '../types/restaurants-model.types';
 import { IPaginatedResponse } from '@app/types/pagination';
+import mockBaseQuery from '../__mocks__/mockBaseQuery';
 
 export const homeApi = createApi({
   reducerPath: 'homeApi',

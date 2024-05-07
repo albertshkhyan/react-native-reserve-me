@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { IPagination } from '@app/types/pagination';
 
-interface PaginationState extends Required<IPagination> {
-  isLoading: boolean;
-}
+const INITIAL_LIMIT = 10;
+const INITIAL_PAGE = 1;
 
 interface Options<T> {
   requestFunction: (
@@ -14,87 +13,85 @@ interface Options<T> {
   makeRequestOnMount?: boolean;
 }
 
-/**
- * A custom hook for implementing infinite loading with pagination.
- * @example
- * const {
- *   data,
- *   setData,
- *   total,
- *   page,
- *   limit,
- *   isLoading,
- *   requestNextPage,
- *   makeRequest,
- * } = useInfinityLoading(options);
- *
- * useEffect(() => {
- *   // Custom logic here
- * }, [data]);
- */
 export const useInfinityLoading = <T>({
   requestFunction,
-  initialPage = 1,
-  initialLimit = 10,
+  initialPage = INITIAL_PAGE,
+  initialLimit = INITIAL_LIMIT,
   makeRequestOnMount,
 }: Options<T>) => {
   const [total, setTotal] = useState<number | undefined>(undefined);
-  const [paginationState, setPaginationState] = useState<PaginationState>({
-    page: initialPage,
-    limit: initialLimit,
-    isLoading: false,
-  });
+  const [page, setPage] = useState(initialPage);
+  const [limit, setLimit] = useState(initialLimit);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isNextPageLoading, setIsNextPageLoading] = useState<boolean>(false);
   const [data, setData] = useState<T[]>([]);
+
   const isRequestInProgress = useRef(false);
 
-  const errorHandlingWrapper = (
-    request: () => Promise<{ data: T[]; total: number }>,
-    onSuccess: (currentResponse: { data: T[]; total: number }) => void,
-  ) => {
-    return async () => {
-      if (isRequestInProgress.current) {
-        return;
-      }
-      isRequestInProgress.current = true;
-      setPaginationState({ ...paginationState, isLoading: true });
-      try {
-        const currentResponse = await request();
-        onSuccess(currentResponse);
-      } catch (e) {
-        console.log('infinity loading error', e);
-      } finally {
-        setPaginationState({ ...paginationState, isLoading: false });
-        isRequestInProgress.current = false;
-      }
-    };
-  };
+  const makeRequest = async (pagination?: IPagination) => {
+    if (isRequestInProgress.current) {
+      return;
+    }
 
-  const makeRequest = errorHandlingWrapper(
-    () => requestFunction(paginationState),
-    currentResponse => {
+    isRequestInProgress.current = true;
+
+    setIsLoading(true);
+
+    const currentRequestPage = pagination?.page || page;
+    const currentRequestLimit = pagination?.limit || limit;
+
+    try {
+      const currentResponse = await requestFunction({
+        page: currentRequestPage,
+        limit: currentRequestLimit,
+      });
+
       setData(currentResponse.data);
       setTotal(currentResponse.total);
-    },
-  );
+      setPage(currentRequestPage);
+      setLimit(currentRequestLimit);
+    } catch (e) {
+      console.log('infinity loading error', e);
+    } finally {
+      setIsLoading(false);
+      isRequestInProgress.current = false;
+    }
+  };
 
-  const requestNextPage = errorHandlingWrapper(
-    () =>
-      requestFunction({
-        page: paginationState?.page + 1,
-        limit: paginationState.limit,
-      }),
-    currentResponse => {
-      setData(prevState => [...prevState, ...currentResponse.data]);
-      setTotal(currentResponse.total);
-      setPaginationState(prevState => ({
-        ...prevState,
-        page: prevState.page + 1,
-      }));
-    },
-  );
+  const requestNextPage = async () => {
+    if (isRequestInProgress.current) {
+      return;
+    }
+
+    if (total && page * limit < total) {
+      const newPage = page + 1;
+
+      isRequestInProgress.current = true;
+
+      setIsNextPageLoading(true);
+
+      const { data: newData, total: newTotal } = await requestFunction({
+        page: newPage,
+        limit,
+      });
+
+      setIsNextPageLoading(false);
+      setPage(newPage);
+      setTotal(newTotal);
+      setData(prevState => [...prevState, ...newData]);
+
+      isRequestInProgress.current = false;
+    } else {
+      console.log('No more data');
+    }
+  };
 
   useEffect(() => {
+    // console.debug('infinity loading mounted');
+
     if (makeRequestOnMount) {
+      // console.debug('making initial request');
+      console.log('99999999999999999999999999999999999999999999999999999999');
       makeRequest();
     }
   }, []);
@@ -103,8 +100,10 @@ export const useInfinityLoading = <T>({
     data,
     setData,
     total,
-    ...paginationState,
+    isLoading,
+    isNextPageLoading,
     requestNextPage,
     makeRequest,
+    setLimit,
   };
 };

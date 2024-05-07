@@ -13,6 +13,7 @@ async function enableMocking() {
 
   await import('./src/mocks/msw.polyfills');
   const { server } = await import('./src/mocks/server');
+
   server.listen();
 }
 

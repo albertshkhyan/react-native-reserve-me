@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { persistReducer } from 'redux-persist';
 import { homeApi } from '@features/home';
 import { locationApi } from '@features/search';
+import { googlePlaceApi } from '@features/googlePlace';
 
 const persistConfig = {
   key: 'auth',
@@ -21,6 +22,7 @@ const rootReducer = combineReducers({
   [profileApi.reducerPath]: profileApi.reducer,
   [homeApi.reducerPath]: homeApi.reducer,
   [locationApi.reducerPath]: locationApi.reducer,
+  [googlePlaceApi.reducerPath]: googlePlaceApi.reducer,
 });
 
 export default rootReducer;

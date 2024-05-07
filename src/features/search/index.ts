@@ -1,3 +1,4 @@
 import { locationApi } from './api/location.api';
+import Search from './components/Search';
 
-export { locationApi };
+export { Search, locationApi };

@@ -1,9 +1,12 @@
 import { StyleSheet } from 'react-native';
+import theme from '@app/theme';
 
 export const styles = StyleSheet.create({
   trackContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    // position: 'relative',
+    // backgroundColor: 'red',
   },
   track: {
     backgroundColor: 'grey',
@@ -14,6 +17,6 @@ export const styles = StyleSheet.create({
     height: 20, // Adjust as needed
     borderRadius: 10, // Adjust as needed
     position: 'absolute',
-    backgroundColor: 'red',
+    backgroundColor: theme.palette.common.black,
   },
 });

@@ -22,28 +22,32 @@ import SwipeableModal from '@components/modals/SwipeableModal';
 import Typography from '@ui/Typography';
 import { useNavigation } from '@react-navigation/native';
 import { AppTab, PrivateScreen, PrivateTabs } from '@app/navigation/constants';
+import fetchMock from 'fetch-mock';
+import { mockHomeDataResponse } from '../../../../mocks/faker/home.faker';
 
 const isoDateString = getYesterdayInISO();
 
 const Overview = () => {
   const navigation = useNavigation();
 
+  // fetchMock.get('/home', mockHomeDataResponse);
   const [trigger, { data, isLoading }] = useLazyGetHomeDataQuery();
 
   useEffect(() => {
     trigger();
 
-    const fetchData = async () => {
-      // try {
-      //   const response = await fetch('/home');
-      //   const data = await response.json();
-      //   console.log('dsaf2323 data', data); // Do something with the fetched data
-      // } catch (e) {
-      //   console.log('dsaf2323 error', e);
-      // }
-    };
-
-    fetchData();
+    // const fetchData = async () => {
+    //   try {
+    //
+    //     const response = await fetch('/home');
+    //     const data = await response.json();
+    //     console.log('dsaf2323 data', data); // Do something with the fetched data
+    //   } catch (e) {
+    //     console.log('dsaf2323 error', e);
+    //   }
+    // };
+    //
+    // fetchData();
   }, []);
 
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);

@@ -15,7 +15,7 @@ const LocationIconButton = ({
   onPress,
   locationText,
 }: IPlaceNameIconButtonProps) => (
-  <TouchableOpacity onPress={onPress}>
+  <TouchableOpacity style={styles.detailContainer} onPress={onPress}>
     <DinnerIcon color={color} />
     <Typography style={[styles.name, { color }]}>{locationText}</Typography>
   </TouchableOpacity>

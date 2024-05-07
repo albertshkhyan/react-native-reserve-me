@@ -20,7 +20,7 @@ const SelectorLocation: React.FC<{
   return (
     <View style={styles.container}>
       {/* Render LocationAutocomplete component */}
-      <LocationAutocomplete onSelectLocation={handleSelectLocation} />
+      {/*<LocationAutocomplete onSelectLocation={handleSelectLocation} />*/}
       {/* You can display the selected location if needed */}
       <Typography>Selected Location: {location}</Typography>
     </View>

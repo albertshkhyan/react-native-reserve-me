@@ -7,7 +7,7 @@ export interface IRestaurant {
   clocks: string;
   multipleCategories: string[];
   location: ILocation;
-  createdAt: Date;
+  createdAt?: Date;
   updatedAt?: Date;
   deletedAt?: Date;
   // new

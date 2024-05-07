@@ -1,38 +1,30 @@
 import React, { useState } from 'react';
-import {
-  View,
-  TextInput,
-  FlatList,
-  Text,
-  StyleSheet,
-  ActivityIndicator,
-} from 'react-native';
-import { useGetPlaceAutocompleteQuery } from '@features/home';
+import { View, TextInput, StyleSheet } from 'react-native';
 
 const LocationAutocomplete: React.FC<{
-  onSelectLocation: (location: string) => void;
-}> = ({ onSelectLocation }) => {
+  // onSelectLocation: (location: string) => void;
+}> = () => {
   const [query, setQuery] = useState('');
-  const { data, isLoading } = useGetPlaceAutocompleteQuery({
-    input: query,
-  });
+  // const { data, isLoading } = useGetPlaceAutocompleteQuery({
+  //   input: query,
+  // });
 
   const handleLocationChange = (text: string) => {
     setQuery(text);
   };
 
-  const handleLocationSelect = (location: string | undefined) => {
-    if (location) {
-      setQuery(location);
-      onSelectLocation(location);
-    }
-  };
+  // const handleLocationSelect = (location: string | undefined) => {
+  //   if (location) {
+  //     setQuery(location);
+  //     onSelectLocation(location);
+  //   }
+  // };
 
-  const renderItem = ({ item }: { item: google.maps.places.PlaceResult }) => {
-    return (
-      <Text onPress={() => handleLocationSelect(item?.name)}>{item.name}</Text>
-    );
-  };
+  // const renderItem = ({ item }: { item: google.maps.places.PlaceResult }) => {
+  //   return (
+  //     <Text onPress={() => handleLocationSelect(item?.name)}>{item.name}</Text>
+  //   );
+  // };
 
   return (
     <View style={styles.container}>
@@ -42,16 +34,16 @@ const LocationAutocomplete: React.FC<{
         onChangeText={handleLocationChange}
         style={styles.input}
       />
-      {isLoading ? (
-        <ActivityIndicator size="large" color="#0000ff" style={styles.loader} />
-      ) : (
-        <FlatList
-          data={data?.results || []} // Accessing the results property
-          renderItem={renderItem}
-          keyExtractor={(item, index) => item.place_id ?? index.toString()}
-          style={styles.dropdown}
-        />
-      )}
+      {/*{isLoading ? (*/}
+      {/*  <ActivityIndicator size="large" color="#0000ff" style={styles.loader} />*/}
+      {/*) : (*/}
+      {/*  <FlatList*/}
+      {/*    data={data?.results || []} // Accessing the results property*/}
+      {/*    renderItem={renderItem}*/}
+      {/*    keyExtractor={(item, index) => item.place_id ?? index.toString()}*/}
+      {/*    style={styles.dropdown}*/}
+      {/*  />*/}
+      {/*)}*/}
     </View>
   );
 };

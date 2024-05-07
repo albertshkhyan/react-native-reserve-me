@@ -17,7 +17,7 @@ const NavigationIconButton = ({
 }: INavigationIconButtonProps) => (
   <TouchableOpacity onPress={onPress} style={styles.detailContainer}>
     <NavigationIcon color={color} />
-    <Typography style={[styles.detailText]}>{distanceText}</Typography>
+    <Typography style={[styles.detailText]}>{distanceText} km</Typography>
   </TouchableOpacity>
 );
 

@@ -14,21 +14,21 @@ const generateRestaurant = (): IRestaurant => {
       longitude: faker.location.longitude(),
       latitude: faker.location.latitude(),
     },
-    createdAt: faker.date.past(),
-    updatedAt: faker.date.recent(),
-    deletedAt: faker.datatype.boolean() ? faker.date.recent() : undefined,
-    imageUrl: faker.image.food(),
-    address: faker.address.streetAddress(),
-    distanceFromUser: faker.datatype.number({ min: 1, max: 100 }),
-    rating:
-      parseFloat(faker.random.numeric(2, { allowLeadingZeros: false })) / 10,
-    reviewCount: faker.datatype.number({ min: 1, max: 1000 }),
+    // createdAt: faker.date.recent(),
+    // updatedAt: faker.date.recent(),
+    // deletedAt: faker.datatype.boolean() ? faker.date.recent() : undefined,
+    imageUrl: faker.image.urlLoremFlickr({
+      category: 'food',
+      width: 640,
+      height: 480,
+    }),
+    address: faker.location.streetAddress(),
+    distanceFromUser: faker.number.int({ min: 1, max: 100 }),
+    rating: faker.number.int({ min: 0, max: 5 }),
+    reviewCount: faker.number.int({ min: 1, max: 1000 }),
   };
 };
 
-const generateRestaurants = (amount: number) => {
+export const generateFakeRestaurants = (amount: number) => {
   return new Array(amount).fill(null).map(generateRestaurant);
 };
-
-export const mockRestaurants = generateRestaurants(100);
-console.log('mockRestaurants', mockRestaurants);

@@ -15,6 +15,7 @@ import {
   REGISTER,
 } from 'redux-persist';
 import { homeApi } from '@features/home';
+import { googlePlaceApi } from '@features/googlePlace';
 
 let enhancers;
 if (__DEV__) {
@@ -37,6 +38,7 @@ const store = configureStore({
       },
     }).concat([
       authApi.middleware,
+      googlePlaceApi.middleware,
       profileApi.middleware,
       homeApi.middleware,
       locationApi.middleware,
