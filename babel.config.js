@@ -3,18 +3,6 @@ module.exports = {
   plugins: [
     ['module:react-native-dotenv'],
     [
-      '@babel/plugin-transform-flow-strip-types',
-      {
-        loose: true,
-      },
-    ],
-    [
-      '@babel/plugin-transform-private-methods',
-      {
-        loose: true,
-      },
-    ],
-    [
       'module-resolver',
       {
         root: ['./src'],
@@ -29,7 +17,7 @@ module.exports = {
           '@utils': './src/utils',
           '@theme': './src/theme',
           '@constants': './src/constants',
-          '@types': './src/types',
+          '@types': './src/types.ts',
         },
       },
     ],

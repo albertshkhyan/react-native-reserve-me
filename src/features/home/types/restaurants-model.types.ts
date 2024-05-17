@@ -7,9 +7,9 @@ export interface IRestaurant {
   clocks: string;
   multipleCategories: string[];
   location: ILocation;
-  createdAt?: Date;
-  updatedAt?: Date;
-  deletedAt?: Date;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
+  deletedAt?: Date | string;
   // new
   imageUrl: string;
   address: string;

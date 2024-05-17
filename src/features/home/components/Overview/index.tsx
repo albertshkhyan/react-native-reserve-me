@@ -22,8 +22,6 @@ import SwipeableModal from '@components/modals/SwipeableModal';
 import Typography from '@ui/Typography';
 import { useNavigation } from '@react-navigation/native';
 import { AppTab, PrivateScreen, PrivateTabs } from '@app/navigation/constants';
-import fetchMock from 'fetch-mock';
-import { mockHomeDataResponse } from '../../../../mocks/faker/home.faker';
 
 const isoDateString = getYesterdayInISO();
 

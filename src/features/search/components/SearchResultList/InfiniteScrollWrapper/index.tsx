@@ -44,23 +44,37 @@ const InfiniteScrollWrapper: React.FC<InfiniteScrollWrapperProps> = ({
     makeRequest({ page: 1 });
   }, [searchQuery]);
 
+  console.log('Restaurants:', restaurants);
+
   return (
     <View style={{ flex: 1 }}>
-      <FlatList
-        data={restaurants}
-        renderItem={({ item }) => <RestaurantCard restaurant={item} />}
-        keyExtractor={item => (item && item.id ? item.id.toString() : '')}
-        onMomentumScrollEnd={requestNextPage}
-        style={styles.scrollViewList}
-        contentContainerStyle={styles.contentContainerStyle}
-        ListFooterComponent={
-          <LoadingIndicator isLoading={isNextPageLoading || isLoading} />
-        }
-        refreshControl={
-          <PullToRefresh refreshing={refreshing} onRefresh={handleRefresh} />
-        }
-      />
-      {restaurants.length === 0 && !isLoading && <NoResultsFound />}
+      {restaurants?.length > 0 ? (
+        <FlatList
+          data={restaurants}
+          renderItem={({ item }) => {
+            console.log('Rendering item:', item);
+            return <RestaurantCard restaurant={item} />;
+          }}
+          keyExtractor={item => {
+            console.log('Key extracting for item:', item);
+            return item && item.id ? item.id.toString() : '';
+          }}
+          onMomentumScrollEnd={() => {
+            console.log('Momentum scroll end');
+            requestNextPage();
+          }}
+          ListFooterComponent={
+            <LoadingIndicator isLoading={isNextPageLoading || isLoading} />
+          }
+          refreshControl={
+            <PullToRefresh refreshing={refreshing} onRefresh={handleRefresh} />
+          }
+          style={styles.scrollViewList}
+          contentContainerStyle={styles.contentContainerStyle}
+        />
+      ) : (
+        <NoResultsFound />
+      )}
     </View>
   );
 };

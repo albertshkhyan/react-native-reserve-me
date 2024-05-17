@@ -4,7 +4,7 @@ import { baseQueryWithReAuth } from '@app/api/helpers/baseQueryWithReAuth';
 
 export const profileApi = createApi({
   reducerPath: 'profileApi',
-  baseQuery: baseQueryWithReAuth('users'),
+  baseQuery: baseQueryWithReAuth(''),
   endpoints: builder => ({
     getProfile: builder.query<{ data: IUser }, void>({
       query: body => ({

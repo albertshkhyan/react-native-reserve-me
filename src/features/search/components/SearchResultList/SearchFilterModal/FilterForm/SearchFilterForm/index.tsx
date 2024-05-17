@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import {
   View,
   Pressable,
@@ -13,29 +13,27 @@ import OverlaySelect from '@ui/Selects/OverlaySelect';
 import { useLazyGetPlaceInfoQuery } from '@features/googlePlace';
 import { SetValueConfig, SubmitHandler, useForm } from 'react-hook-form';
 import { ISearchFilterFormValues } from '../../../../../types/search-filter.type';
-import SearchIcon from '@assets/icons/search-icon.svg';
 import SelectLine from '@assets/icons/select-line.svg';
 import { useTypedSelector } from '@app/store';
 import { usePredictions } from '@hooks/usePredictions';
-import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import Typography from '@ui/Typography';
 import Button from '@ui/Button';
-import SelectorDistance from '@features/search/components/SearchResultList/SearchFilterModal/FilterForm/SelectorDistance';
+import SelectorDistance from '../../../../../components/SearchResultList/SearchFilterModal/FilterForm/SelectorDistance';
 import {
   MAX_DISTANCE,
   MIN_DISTANCE,
-} from '@features/search/constants/distance.constant';
-import SelectorCuisine from '@features/search/components/SearchResultList/SearchFilterModal/FilterForm/SelectorCuisine';
-import { SortCriteria } from '@features/search/enums/sort.enum';
-import SelectorSort from '@features/search/components/SearchResultList/SearchFilterModal/FilterForm/SelectorSort';
+} from '../../../../..//constants/distance.constant';
+import SelectorCuisine from '../../../../../components/SearchResultList/SearchFilterModal/FilterForm/SelectorCuisine';
+import SelectorSort from '../../../../../components/SearchResultList/SearchFilterModal/FilterForm/SelectorSort';
+import { searchFilterSchema } from '../../../../../helpers/search-filter.helper';
 
 interface IEventSearchFilterProps {
   onFilter: (filter: ISearchFilterFormValues) => void;
   onResetFilter: () => void;
   isVisible: boolean;
   onClose: () => void;
-  defaultValues: Partial<ISearchFilterFormValues>;
+  // defaultValues: Partial<ISearchFilterFormValues>;
 }
 
 interface IPrediction {
@@ -48,28 +46,35 @@ const setValueConfig: SetValueConfig = {
   shouldTouch: true,
 };
 
-const eventSearchFilterSchema = yup.object({
-  startDate: yup.date().nullable(),
-  endDate: yup
-    .date()
-    .nullable()
-    .test(
-      'end-date-after-start-date',
-      "End date can't be before start date",
-      (endDate, context) =>
-        !endDate ||
-        !context.parent.startDate ||
-        new Date(endDate) >= new Date(context.parent.startDate),
-    ),
-});
+// const eventSearchFilterSchema = yup.object({
+//   startDate: yup.date().nullable(),
+//   endDate: yup
+//     .date()
+//     .nullable()
+//     .test(
+//       'end-date-after-start-date',
+//       "End date can't be before start date",
+//       (endDate, context) =>
+//         !endDate ||
+//         !context.parent.startDate ||
+//         new Date(endDate) >= new Date(context.parent.startDate),
+//     ),
+// });
+
+const defaultValues: Partial<ISearchFilterFormValues> = {
+  city: { name: '', latitude: 0, longitude: 0 },
+  cuisines: [],
+  distance: { min: MIN_DISTANCE, max: MAX_DISTANCE },
+  sortBy: 'Newest',
+};
 
 const SearchFilterForm = ({
   onFilter,
   onResetFilter,
   isVisible,
   onClose,
-  defaultValues,
-}: IEventSearchFilterProps) => {
+}: // defaultValues,
+IEventSearchFilterProps) => {
   const [getPlaceInfo] = useLazyGetPlaceInfoQuery();
 
   const {
@@ -78,10 +83,11 @@ const SearchFilterForm = ({
     setValue,
     reset,
     watch,
+    getValues,
     // trigger,
     // } = useForm<IEventFilterFormValues>({
-  } = useForm<any>({
-    resolver: yupResolver(eventSearchFilterSchema),
+  } = useForm<ISearchFilterFormValues>({
+    resolver: yupResolver(searchFilterSchema),
     mode: 'onChange',
     defaultValues,
   });
@@ -92,16 +98,13 @@ const SearchFilterForm = ({
     initialSearchQuery: address,
   });
 
-  console.log('dsafsdf3 --------> predictions', predictions);
-
   const cityLabelRenderer = ({ name }: { name: string }) => <Text>{name}</Text>;
 
   const handleCitySelect = async (selectedCity: IPrediction) => {
-    console.debug('city selected', selectedCity.name);
-
     const { result } = await getPlaceInfo(selectedCity.place_id).unwrap();
 
-    console.log('dsafsdf3 result', JSON.stringify(result, null, 2));
+    // console.log('dsafsdf3 result', JSON.stringify(result, null, 2));
+    console.log('afdsfads3d3 selectedCity.name', selectedCity.name);
 
     setValue(
       'city',
@@ -127,7 +130,10 @@ const SearchFilterForm = ({
 
   const handleResetPress = () => {
     reset({
-      city: {},
+      city: { name: '', latitude: 0, longitude: 0 },
+      cuisines: [],
+      distance: { min: MIN_DISTANCE, max: MAX_DISTANCE },
+      sortBy: 'Newest',
     });
     onResetFilter();
   };
@@ -160,6 +166,9 @@ const SearchFilterForm = ({
     }),
   ).current;
 
+  // console.log('dsfasdf3 watch()', watch());
+  console.log('dsfasdf3 getValues()', JSON.stringify(getValues(), null, 2));
+
   return (
     <Modal
       transparent={true}
@@ -175,45 +184,15 @@ const SearchFilterForm = ({
               <SelectLine />
             </View>
 
-            {/*<Typography variant="subhead2">Filter</Typography>*/}
             <Typography variant="body2">Filter</Typography>
           </View>
-
-          {/*<View style={styles.inputsRow}>*/}
-          {/*  <InputLabel>Start</InputLabel>*/}
-          {/*  <DateTimeInput*/}
-          {/*    timezone={timezone}*/}
-          {/*    value={startDate}*/}
-          {/*    open={showStartDatePicker}*/}
-          {/*    maximumDate={endDate}*/}
-          {/*    onChange={handleStartDateChange}*/}
-          {/*    onClose={() => setShowStartDatePicker(false)}*/}
-          {/*    onOpen={() => setShowStartDatePicker(true)}*/}
-          {/*  />*/}
-          {/*</View>*/}
-
-          {/*<View style={styles.inputsRow}>*/}
-          {/*  <InputLabel>End</InputLabel>*/}
-          {/*  <DateTimeInput*/}
-          {/*    timezone={timezone}*/}
-          {/*    value={endDate}*/}
-          {/*    minimumDate={startDate}*/}
-          {/*    open={showEndDatePicker}*/}
-          {/*    onChange={handleEndDateChange}*/}
-          {/*    onClose={() => setShowEndDatePicker(false)}*/}
-          {/*    onOpen={() => setShowEndDatePicker(true)}*/}
-          {/*    error={*/}
-          {/*      startDate && errors.endDate ? errors.endDate.message : undefined*/}
-          {/*    }*/}
-          {/*  />*/}
-          {/*</View>*/}
 
           <View style={styles.selectInput}>
             <InputLabel>Event Location</InputLabel>
             <OverlaySelect
               showSearchInput
-              placeholder="ex. New-York"
-              title="Event Location"
+              placeholder="Yerevan"
+              title="Restaurant Location"
               options={predictions}
               value={watch('city.name')}
               keyToCompare={'name'}
@@ -222,8 +201,10 @@ const SearchFilterForm = ({
                 <Text>{option?.name || watch('city.name')}</Text>
               )}
               onChange={handleCitySelect}
-              onSearchQueryChange={setSearchQuery}
-              inputIcon={<SearchIcon />}
+              onSearchQueryChange={t => {
+                console.log('dsfadf3 ttttttDDDDD - ', t);
+                setSearchQuery(t);
+              }}
             />
           </View>
 

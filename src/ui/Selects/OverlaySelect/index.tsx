@@ -1,25 +1,14 @@
 import React, { useRef, useState } from 'react';
-import {
-  FlatList,
-  Modal,
-  PanResponder,
-  Pressable,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { View, Pressable, Modal, PanResponder } from 'react-native';
+import DropDownIcon from '@assets/icons/drop-down-icon.svg';
 import { OverlaySelectProps } from './types';
-import ArrowDownIcon from '@assets/icons/search-icon.svg';
-import SelectLine from '@assets/icons/select-line.svg';
-import CheckedPrimary from '@assets/icons/checked-primary.svg';
 import { styles } from './styles';
 import { addColorOpacity } from '@utils/color';
-import Input from '@ui/Input';
-import ArrowLeftIcon from '@assets/icons/arrow-left.svg';
-import Box from '@ui/Box';
-import Typography from '@ui/Typography';
 import theme from '@app/theme';
+import Typography from '@ui/Typography';
+import ModalContent from './ModalContent';
 
-const OverlaySelect = <T = unknown,>(props: OverlaySelectProps<T>) => {
+const OverlaySelect = <T,>(props: OverlaySelectProps<T>) => {
   const {
     open,
     value,
@@ -33,12 +22,10 @@ const OverlaySelect = <T = unknown,>(props: OverlaySelectProps<T>) => {
     title = '',
     searchQuery,
     keyToCompare,
-    selectedIcon,
     errorMessage,
     showSearchInput,
     mapOptionToLabel,
     mapOptionToValue,
-    searchInputProps,
     renderErrorMessage,
     onSearchQueryChange,
     noOptionsDescription,
@@ -48,45 +35,50 @@ const OverlaySelect = <T = unknown,>(props: OverlaySelectProps<T>) => {
     noOptionsTitle = 'No options',
     placeholder = 'Select an option',
     showsVerticalScrollIndicator = true,
+    containerStyle,
+    buttonStyle,
+    valueContainerStyle,
+    inputIconContainerStyle,
+    placeholderStyle,
+    optionsContainerStyle,
+    optionContainerStyle,
   } = props;
-
   const [modalVisible, setModalVisible] = useState(false);
 
   const placeHolderStyles = {
-    color: value?.toString()
+    color: value
       ? theme.palette.common.white
-      : addColorOpacity(theme.palette.common.white, 50),
+      : addColorOpacity(theme.palette.common.gray['800'], 50),
   };
 
   const renderOptionLabel = (option: T) => {
     if (mapOptionToLabel) {
       return mapOptionToLabel(option);
     }
-
     return <Typography variant="body1">{String(option)}</Typography>;
   };
 
-  const renderOptionValue = (option: T) => {
+  const renderOptionValue = (option: T | string | number) => {
+    console.log('adsfsf223f2 option', option);
     if (mapOptionToValue) {
-      return mapOptionToValue(option);
+      return mapOptionToValue(option as T);
     }
-
     return (
       <Typography
         variant="body1"
         numberOfLines={1}
-        style={[placeHolderStyles, props.placeholderStyle]}>
+        style={[placeHolderStyles, placeholderStyle]}>
         {String(option)}
       </Typography>
     );
   };
 
   const renderValue = () => {
-    if (!value?.toString()) {
+    if (!value) {
       return (
         <Typography
           variant="body1"
-          style={[placeHolderStyles, props.placeholderStyle]}>
+          style={[placeHolderStyles, placeholderStyle]}>
           {placeholder}
         </Typography>
       );
@@ -99,12 +91,10 @@ const OverlaySelect = <T = unknown,>(props: OverlaySelectProps<T>) => {
 
       if (foundOption) {
         return renderOptionValue(foundOption);
-      } else {
-        // console.warn('Provided wrong value');
       }
     }
 
-    return renderOptionValue(value as T);
+    return renderOptionValue(value);
   };
 
   const handleSelectOption = (index: number) => {
@@ -116,7 +106,6 @@ const OverlaySelect = <T = unknown,>(props: OverlaySelectProps<T>) => {
     if (option && typeof option === 'object' && keyToCompare) {
       return option[keyToCompare] === value;
     }
-
     return option === value;
   };
 
@@ -124,11 +113,9 @@ const OverlaySelect = <T = unknown,>(props: OverlaySelectProps<T>) => {
     if (onOpen) {
       return onOpen();
     }
-
     if (readonly) {
       return;
     }
-
     setModalVisible(true);
   };
 
@@ -136,7 +123,6 @@ const OverlaySelect = <T = unknown,>(props: OverlaySelectProps<T>) => {
     if (onClose) {
       return onClose();
     }
-
     setModalVisible(false);
   };
 
@@ -144,28 +130,23 @@ const OverlaySelect = <T = unknown,>(props: OverlaySelectProps<T>) => {
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onPanResponderMove: (_evt, gestureState) => {
-        // If `dy` is a negative value, it means the user is swiping upwards
-        // If `dy` is a positive value, it means the user is swiping downwards
         if (gestureState.dy > 50) {
-          // Close the modal if swiped down significantly
           handleClose();
         }
       },
     }),
   ).current;
 
+  console.log('OverlaySelect - searchQuery:', searchQuery);
+
   return (
-    <View style={[styles.container, props.containerStyle]}>
-      <Pressable style={[styles.input, props.buttonStyle]} onPress={handleOpen}>
-        <View style={[styles.valueContainerStyle, props.valueContainerStyle]}>
+    <View style={[styles.container, containerStyle]}>
+      <Pressable style={[styles.input, buttonStyle]} onPress={handleOpen}>
+        <View style={[styles.valueContainerStyle, valueContainerStyle]}>
           {renderValue()}
         </View>
-        <View
-          style={[
-            styles.inputIconContainerStyle,
-            props.inputIconContainerStyle,
-          ]}>
-          {inputIcon || <ArrowDownIcon />}
+        <View style={[styles.inputIconContainerStyle, inputIconContainerStyle]}>
+          {inputIcon || <DropDownIcon />}
         </View>
       </Pressable>
 
@@ -175,86 +156,27 @@ const OverlaySelect = <T = unknown,>(props: OverlaySelectProps<T>) => {
         </Typography>
       )}
 
-      <Modal
-        transparent={true}
-        visible={open || modalVisible}
-        animationType="slide"
-        onRequestClose={handleClose}>
-        <View style={styles.root}>
-          <Pressable onPress={handleClose} style={styles.backDrop} />
-
-          <View {...panResponder.panHandlers} style={styles.content}>
-            <View style={styles.titleContainer}>
-              <View style={styles.selectLine}>
-                <SelectLine />
-              </View>
-
-              <Typography variant="h2">{title}</Typography>
-            </View>
-
-            {showSearchInput && (
-              <View style={styles.searchInputContainer}>
-                {showSearchInputBackButton && (
-                  <Pressable onPress={handleClose}>
-                    <ArrowLeftIcon />
-                  </Pressable>
-                )}
-                <Box flex={1}>
-                  <Input
-                    containerStyle={styles.searchInputContainerStyle}
-                    value={searchQuery}
-                    placeholder="Search..."
-                    onChangeText={text => {
-                      onSearchQueryChange && onSearchQueryChange(text);
-                    }}
-                    {...searchInputProps}
-                  />
-                </Box>
-              </View>
-            )}
-
-            <View style={[styles.scrollView, props.optionsContainerStyle]}>
-              {options.length ? (
-                <FlatList
-                  indicatorStyle="white"
-                  data={options}
-                  // TODO: implement dynamic key extractor from props
-                  keyExtractor={(item, index) => index.toString()}
-                  showsVerticalScrollIndicator={showsVerticalScrollIndicator}
-                  renderItem={({ item, index }) => (
-                    <TouchableOpacity
-                      style={[
-                        styles.optionContainer,
-                        props.optionContainerStyle,
-                      ]}
-                      onPress={() => handleSelectOption(index)}>
-                      {renderOptionLabel(item)}
-                      {isSelected(item) &&
-                        (selectedIcon ? selectedIcon : <CheckedPrimary />)}
-                    </TouchableOpacity>
-                  )}
-                />
-              ) : (
-                <View
-                  style={[styles.noOptionsContainer, noOptionsContainerStyle]}>
-                  <Typography variant="h1" align="center">
-                    {noOptionsTitle}
-                  </Typography>
-                  <Typography variant="body1" align="center">
-                    {noOptionsDescription}
-                  </Typography>
-                </View>
-              )}
-            </View>
-
-            {!!footer && (
-              <View style={[styles.footerContainerStyle, footerContainerStyle]}>
-                {footer}
-              </View>
-            )}
-          </View>
-        </View>
-      </Modal>
+      <ModalContent
+        modalVisible={!!(open || modalVisible)}
+        handleClose={handleClose}
+        title={title}
+        options={[...options]} // Ensure it's mutable
+        showsVerticalScrollIndicator={!!showsVerticalScrollIndicator}
+        renderOptionLabel={renderOptionLabel}
+        isSelected={isSelected}
+        handleSelectOption={handleSelectOption}
+        searchQuery={searchQuery || ''}
+        showSearchInput={!!showSearchInput}
+        onSearchQueryChange={onSearchQueryChange || (() => {})}
+        showSearchInputBackButton={!!showSearchInputBackButton}
+        noOptionsTitle={noOptionsTitle || 'No options'}
+        noOptionsDescription={noOptionsDescription || ''}
+        footer={footer}
+        footerContainerStyle={footerContainerStyle}
+        noOptionsContainerStyle={noOptionsContainerStyle}
+        panResponder={panResponder}
+        optionContainerStyle={optionContainerStyle}
+      />
     </View>
   );
 };

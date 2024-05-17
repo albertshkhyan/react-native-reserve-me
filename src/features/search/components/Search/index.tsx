@@ -21,7 +21,7 @@ const Search: React.FC = () => {
   const debouncedSearchValue = useDebounce(searchValue, 3000);
 
   // Initialize default filters with an empty object
-  const [defaultFilters] = useState<Partial<ISearchFilter>>({});
+  // const [defaultFilters] = useState<Partial<ISearchFilter>>({});
 
   // Set default filters based on your requirements
   // Example: setDefaultFilters({ city: { name: 'Your Default City Name', latitude: 0, longitude: 0 } });
@@ -69,7 +69,7 @@ const Search: React.FC = () => {
         isVisible={isFilterModalVisible}
         onClose={handleCloseFilterModal}
         onFilter={handleApplyFilter}
-        defaultValues={defaultFilters} // Pass defaultFilters as prop
+        // defaultValues={defaultFilters} // Pass defaultFilters as prop
         onResetFilter={handleResetFilter}
       />
       {/*old logic*/}

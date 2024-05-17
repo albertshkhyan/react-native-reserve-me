@@ -32,13 +32,14 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: normalizeHorizontal(20),
+    // backgroundColor: 'red',
   },
   searchInputContainerStyle: {
     marginTop: normalizeVertical(15),
   },
   input: {
     borderWidth: 1,
-    borderColor: theme.palette.common.gray['50'],
+    borderColor: theme.palette.common.gray['300'],
     borderRadius: 10,
     height: normalizeVertical(43),
     flexDirection: 'row',

@@ -5,6 +5,7 @@ import { ITokenResponse, setTokens, setUser } from '@features/auth';
 import { useLoginMutation } from '../api/auth.api';
 import { ILoginFormValues } from '../types/sign-in.types';
 import useToast from '@hooks/useToast';
+import { RoleProvider } from '@features/auth';
 
 const useSignIn = () => {
   const dispatch = useDispatch();
@@ -17,6 +18,7 @@ const useSignIn = () => {
       const { deviceId, deviceType } = await getDeviceInfo();
       const { data: tokens } = await loginRequest({
         ...payload,
+        role: RoleProvider.user,
         device: deviceType,
         deviceId,
       }).unwrap();

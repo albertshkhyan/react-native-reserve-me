@@ -2,7 +2,7 @@ import * as Yup from 'yup';
 import { PASSWORD_REGEX } from '../constants';
 
 export const SignUpFormSchema = Yup.object().shape({
-  username: Yup.string().required('Username is required'),
+  firstName: Yup.string().required('Username is required'),
   email: Yup.string()
     .email('Invalid email address')
     .required('Email is required'),

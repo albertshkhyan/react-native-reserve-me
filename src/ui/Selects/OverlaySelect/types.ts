@@ -33,8 +33,8 @@ export type OverlaySelectProps<T> = {
   noOptionsContainerStyle?: StyleProp<ViewStyle>;
   optionContainerStyle?: StyleProp<ViewStyle>;
   optionsContainerStyle?: StyleProp<ViewStyle>;
-  noOptionsTitle?: ReactNode;
-  noOptionsDescription?: ReactNode;
+  noOptionsTitle?: string;
+  noOptionsDescription?: string;
   footerContainerStyle?: StyleProp<ViewStyle>;
   footer?: React.ReactNode;
   open?: boolean;

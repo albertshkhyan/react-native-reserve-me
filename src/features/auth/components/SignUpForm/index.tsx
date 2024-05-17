@@ -21,7 +21,7 @@ import { useTheme } from '@hooks/useTheme';
 import { useNavigation } from '@react-navigation/native';
 import useSignUp from '../../hooks/useSignUp';
 import { SignUpFormData } from '../../types/sign-up.types';
-import { GuestScreen, PrivateScreen } from '@app/navigation/constants';
+import { GuestScreen } from '@app/navigation/constants';
 
 const SignUpForm = () => {
   const { theme } = useTheme();
@@ -77,15 +77,15 @@ const SignUpForm = () => {
           <FlexItem>
             <Controller
               control={control}
-              name="username"
+              name="firstName"
               render={({ field: { onChange, onBlur, value } }) => (
                 <Input
                   placeholder="Name"
                   onBlur={onBlur}
                   onChangeText={onChange}
                   value={value}
-                  error={!!errors.username}
-                  helperText={errors.username?.message}
+                  error={!!errors.firstName}
+                  helperText={errors.firstName?.message}
                   leftIcon={<UserIcon />}
                   textContentType="name"
                   ref={nameRef}
