@@ -2,7 +2,7 @@ import { FC } from 'react';
 import { Image, TouchableOpacity } from 'react-native';
 import { Flex, FlexItem } from '@components/FlexBox';
 import { styles } from './styles';
-import { IPlace } from '../../../../types/home-data.types';
+import { IPlace } from '../../../../types/home-model.types';
 import { PlaceCardVariant } from '../../../../constants';
 import Typography from '@ui/Typography';
 import theme from '@app/theme';
@@ -58,7 +58,7 @@ const PlaceCard: FC<IPlaceCardProps> = ({ place, variant }) => {
             <NavigationIconButton
               color={color}
               onPress={() => console.log(`Click on ${place.distance}`)}
-              distanceText={place.distance || ''}
+              distanceText={place.distance}
             />
 
             <RatingIconButton

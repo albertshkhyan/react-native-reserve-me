@@ -1,7 +1,7 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import buildBaseQuery from '@app/api/helpers/buildBaseQuery';
 import { AuthResponse, ILoginFormValues } from '../types/sign-in.types';
-import { DeviceInfo, ITokenResponse, RegisterRequest } from '../types';
+import {DeviceInfo, ITokenResponse, LoginRequest, RegisterRequest} from '../types';
 
 export const authApi = createApi({
   reducerPath: 'authApi',
@@ -9,7 +9,7 @@ export const authApi = createApi({
   endpoints: builder => ({
     register: builder.mutation<{ data: AuthResponse }, RegisterRequest>({
       query: body => ({
-        url: '/register',
+        url: '/user/register',
         method: 'POST',
         body,
       }),
@@ -23,7 +23,7 @@ export const authApi = createApi({
     }),
     login: builder.mutation<
       { data: ITokenResponse },
-      ILoginFormValues & DeviceInfo
+        LoginRequest
     >({
       query: body => ({
         url: '/login',

@@ -1,13 +1,14 @@
 import React from 'react';
-import {View} from 'react-native';
-import Typography from '@ui/Typography';
+
+import { Search } from '@features/search';
+import InsetAwareContainer from '@app/navigation/components/InsetAwareContainer';
 
 const SearchScreen = () => {
-    return (
-        <View>
-            <Typography>Search Screen</Typography>
-        </View>
-    );
+  return (
+    <InsetAwareContainer>
+      <Search />
+    </InsetAwareContainer>
+  );
 };
 
 export default SearchScreen;

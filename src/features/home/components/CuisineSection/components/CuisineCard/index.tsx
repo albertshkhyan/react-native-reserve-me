@@ -1,7 +1,7 @@
 import React, { FC } from 'react';
 import { Image, TouchableOpacity } from 'react-native';
 import { FlexItem } from '@components/FlexBox';
-import { ICuisine } from '../../../../types/home-data.types';
+import { ICuisine } from '../../../../types/home-model.types';
 import { styles } from './styles';
 import Typography from '@ui/Typography';
 

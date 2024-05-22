@@ -1,5 +1,5 @@
 import { faker } from '@faker-js/faker';
-import { IRestaurant } from '../types/restaurants-data.types';
+import { IRestaurant } from '../types/restaurants-model.types';
 
 const generateRestaurant = (): IRestaurant => {
   return {
@@ -14,15 +14,19 @@ const generateRestaurant = (): IRestaurant => {
       longitude: faker.location.longitude(),
       latitude: faker.location.latitude(),
     },
-    createdAt: faker.date.past(),
-    updatedAt: faker.date.recent(),
-    deletedAt: faker.datatype.boolean() ? faker.date.recent() : undefined,
+    createdAt: faker.date.past().toISOString(),
+    updatedAt: faker.date.recent().toISOString(),
+    deletedAt: faker.datatype.boolean()
+      ? faker.date.recent().toISOString()
+      : undefined,
+    imageUrl: faker.image.url(),
+    address: faker.location.streetAddress(),
+    distanceFromUser: faker.number.int(),
+    rating: faker.number.float({ min: 0, max: 5 }),
+    reviewCount: faker.number.int(),
   };
 };
 
-const generateRestaurants = (amount: number) => {
+export const generateRestaurants = (amount: number) => {
   return new Array(amount).fill(null).map(generateRestaurant);
 };
-
-export const mockRestaurants = generateRestaurants(100);
-console.log('mockRestaurants', mockRestaurants);

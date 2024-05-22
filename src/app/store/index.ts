@@ -3,6 +3,7 @@ import { setupListeners } from '@reduxjs/toolkit/query';
 import rootReducer from './rootReducer';
 import { authApi } from '@features/auth';
 import { profileApi } from '@features/profile';
+import { locationApi } from '@features/search';
 import { TypedUseSelectorHook, useSelector } from 'react-redux';
 import {
   persistStore,
@@ -14,6 +15,7 @@ import {
   REGISTER,
 } from 'redux-persist';
 import { homeApi } from '@features/home';
+import { googlePlaceApi } from '@features/googlePlace';
 
 let enhancers;
 if (__DEV__) {
@@ -34,7 +36,13 @@ const store = configureStore({
       serializableCheck: {
         ignoredActions: [FLUSH, REHYDRATE, PAUSE, PERSIST, PURGE, REGISTER],
       },
-    }).concat([authApi.middleware, profileApi.middleware, homeApi.middleware]),
+    }).concat([
+      authApi.middleware,
+      googlePlaceApi.middleware,
+      profileApi.middleware,
+      homeApi.middleware,
+      locationApi.middleware,
+    ]),
 
   enhancers,
 });

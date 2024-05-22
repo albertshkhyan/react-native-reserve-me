@@ -1,5 +1,5 @@
 export interface SignUpFormData {
-  username: string;
+  firstName: string;
   email: string;
   password: string;
   confirmPassword: string;

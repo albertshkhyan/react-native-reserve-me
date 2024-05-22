@@ -1,0 +1,4 @@
+const MIN_DISTANCE = 0;
+const MAX_DISTANCE = 500;
+
+export { MIN_DISTANCE, MAX_DISTANCE };
