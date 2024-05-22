@@ -26,7 +26,7 @@ const Search: React.FC = () => {
   // Set default filters based on your requirements
   // Example: setDefaultFilters({ city: { name: 'Your Default City Name', latitude: 0, longitude: 0 } });
 
-  const [isFilterModalVisible, setIsFilterModalVisible] = useState(true);
+  const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
 
   const handleBackPress = () => {
     // TODO: Add logic to handle back button press

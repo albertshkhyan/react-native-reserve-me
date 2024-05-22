@@ -1,9 +1,11 @@
 import React from 'react';
 import { View, Pressable, TextInputProps } from 'react-native';
 import ArrowLeftIcon from '@assets/icons/arrow-left.svg';
+import LocationIcon from '@assets/icons/location-icon.svg';
 import Box from '@ui/Box';
 import Input from '@ui/Input';
 import { styles } from './styles';
+import DropDownIcon from '@assets/icons/drop-down-icon.svg';
 
 interface SearchInputProps extends TextInputProps {
   showBackButton: boolean;
@@ -20,10 +22,7 @@ const SearchInput = (props: SearchInputProps) => {
     onSearchQueryChange,
     ...rest
   } = props;
-  console.log(
-    'dsafdsf232f2 SearchInput -> props',
-    JSON.stringify(props, null, 2),
-  );
+
   return (
     <View style={styles.searchInputContainer}>
       {showBackButton && (
@@ -36,9 +35,16 @@ const SearchInput = (props: SearchInputProps) => {
           containerStyle={styles.searchInputContainerStyle}
           value={searchQuery}
           placeholder="Search..."
+          leftIcon={<LocationIcon />}
+          leftIconStyle={styles.leftIcon}
+          inputStyle={{
+            paddingHorizontal: 0,
+          }}
+          rightIcon={<DropDownIcon />}
           onChangeText={onSearchQueryChange}
           {...rest}
         />
+        {/*<LocationIcon />*/}
       </Box>
     </View>
   );

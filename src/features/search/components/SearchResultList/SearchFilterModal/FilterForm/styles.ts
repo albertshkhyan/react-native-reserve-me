@@ -33,7 +33,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: normalizeHorizontal(20),
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: theme.palette.common.gray[300],
+    borderColor: theme.palette.common.black,
     backgroundColor: theme.palette.common.white,
     flex: 1,
     alignItems: 'center',
@@ -44,11 +44,10 @@ export const styles = StyleSheet.create({
     color: theme.palette.common.black,
   },
   optionTextSelected: {
-    color: theme.palette.common.gray[800],
+    color: theme.palette.common.gray[300],
   },
   selectedOption: {
-    borderColor: '#007bff',
-    backgroundColor: '#007bff',
+    backgroundColor: theme.palette.common.white,
     color: theme.palette.common.white,
   },
   button: {

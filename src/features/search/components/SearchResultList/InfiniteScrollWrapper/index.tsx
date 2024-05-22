@@ -44,7 +44,7 @@ const InfiniteScrollWrapper: React.FC<InfiniteScrollWrapperProps> = ({
     makeRequest({ page: 1 });
   }, [searchQuery]);
 
-  console.log('Restaurants:', restaurants);
+  // console.log('Restaurants:', restaurants);
 
   return (
     <View style={{ flex: 1 }}>
@@ -52,11 +52,11 @@ const InfiniteScrollWrapper: React.FC<InfiniteScrollWrapperProps> = ({
         <FlatList
           data={restaurants}
           renderItem={({ item }) => {
-            console.log('Rendering item:', item);
+            // console.log('Rendering item:', item);
             return <RestaurantCard restaurant={item} />;
           }}
           keyExtractor={item => {
-            console.log('Key extracting for item:', item);
+            // console.log('Key extracting for item:', item);
             return item && item.id ? item.id.toString() : '';
           }}
           onMomentumScrollEnd={() => {

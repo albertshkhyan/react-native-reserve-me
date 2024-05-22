@@ -13,6 +13,7 @@ import { styles } from './styles';
 import OptionItem from './OptionItem';
 import SearchInput from './SearchInput';
 import Typography from '@ui/Typography';
+import { TypographyProps } from '@ui/Typography/types';
 
 interface ModalContentProps<T> {
   modalVisible: boolean;
@@ -32,8 +33,10 @@ interface ModalContentProps<T> {
   footer?: React.ReactNode;
   footerContainerStyle?: StyleProp<ViewStyle>;
   optionContainerStyle?: StyleProp<ViewStyle>;
+  optionsContainerStyle?: StyleProp<ViewStyle>;
   noOptionsContainerStyle?: StyleProp<ViewStyle>;
   panResponder: PanResponderInstance;
+  searchInputProps?: TypographyProps;
 }
 
 const ModalContent = <T,>({
@@ -54,11 +57,11 @@ const ModalContent = <T,>({
   footer,
   footerContainerStyle,
   noOptionsContainerStyle,
+  optionsContainerStyle,
   optionContainerStyle,
   panResponder,
+  searchInputProps,
 }: ModalContentProps<T>) => {
-  console.log('ModalContent - searchQuery:', searchQuery);
-
   return (
     <Modal
       transparent
@@ -70,22 +73,20 @@ const ModalContent = <T,>({
         <View {...panResponder.panHandlers} style={styles.content}>
           <View style={styles.titleContainer}>
             <View style={styles.selectLine}>
-              <SelectLine />
+              <SelectLine color="black" />
             </View>
-            <Typography variant="h2">{title}</Typography>
+            <Typography variant="body1">{title}</Typography>
           </View>
           {showSearchInput && (
             <SearchInput
               showBackButton={showSearchInputBackButton}
               onBackPress={handleClose}
               searchQuery={searchQuery}
-              onSearchQueryChange={t => {
-                console.log('TTTTTTT - ', t);
-                onSearchQueryChange(t);
-              }}
+              onSearchQueryChange={onSearchQueryChange}
+              {...searchInputProps}
             />
           )}
-          <View style={styles.scrollView}>
+          <View style={[styles.scrollView, optionsContainerStyle]}>
             {options.length ? (
               <FlatList
                 indicatorStyle="white"
@@ -105,7 +106,7 @@ const ModalContent = <T,>({
             ) : (
               <View
                 style={[styles.noOptionsContainer, noOptionsContainerStyle]}>
-                <Typography variant="h1" align="center">
+                <Typography variant="body1" align="center">
                   {noOptionsTitle}
                 </Typography>
                 <Typography variant="body1" align="center">

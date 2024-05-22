@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, Pressable, Modal, PanResponder } from 'react-native';
+import { View, Pressable, PanResponder } from 'react-native';
 import DropDownIcon from '@assets/icons/drop-down-icon.svg';
 import { OverlaySelectProps } from './types';
 import { styles } from './styles';
@@ -7,6 +7,8 @@ import { addColorOpacity } from '@utils/color';
 import theme from '@app/theme';
 import Typography from '@ui/Typography';
 import ModalContent from './ModalContent';
+import LocationIcon from '@assets/icons/location-icon.svg';
+import Box from '@ui/Box';
 
 const OverlaySelect = <T,>(props: OverlaySelectProps<T>) => {
   const {
@@ -42,6 +44,7 @@ const OverlaySelect = <T,>(props: OverlaySelectProps<T>) => {
     placeholderStyle,
     optionsContainerStyle,
     optionContainerStyle,
+    searchInputProps,
   } = props;
   const [modalVisible, setModalVisible] = useState(false);
 
@@ -59,7 +62,6 @@ const OverlaySelect = <T,>(props: OverlaySelectProps<T>) => {
   };
 
   const renderOptionValue = (option: T | string | number) => {
-    console.log('adsfsf223f2 option', option);
     if (mapOptionToValue) {
       return mapOptionToValue(option as T);
     }
@@ -74,11 +76,11 @@ const OverlaySelect = <T,>(props: OverlaySelectProps<T>) => {
   };
 
   const renderValue = () => {
-    if (!value) {
+    if (!value?.toString()) {
       return (
         <Typography
           variant="body1"
-          style={[placeHolderStyles, placeholderStyle]}>
+          style={[placeHolderStyles, props.placeholderStyle]}>
           {placeholder}
         </Typography>
       );
@@ -91,10 +93,12 @@ const OverlaySelect = <T,>(props: OverlaySelectProps<T>) => {
 
       if (foundOption) {
         return renderOptionValue(foundOption);
+      } else {
+        // console.warn('Provided wrong value');
       }
     }
 
-    return renderOptionValue(value);
+    return renderOptionValue(value as T);
   };
 
   const handleSelectOption = (index: number) => {
@@ -137,13 +141,18 @@ const OverlaySelect = <T,>(props: OverlaySelectProps<T>) => {
     }),
   ).current;
 
-  console.log('OverlaySelect - searchQuery:', searchQuery);
+  const test = renderValue();
+
+  console.log('dsfasdf32 test', test);
 
   return (
     <View style={[styles.container, containerStyle]}>
       <Pressable style={[styles.input, buttonStyle]} onPress={handleOpen}>
+        <Box style={styles.leftIcon}>
+          <LocationIcon />
+        </Box>
         <View style={[styles.valueContainerStyle, valueContainerStyle]}>
-          {renderValue()}
+          {test}
         </View>
         <View style={[styles.inputIconContainerStyle, inputIconContainerStyle]}>
           {inputIcon || <DropDownIcon />}
@@ -155,13 +164,13 @@ const OverlaySelect = <T,>(props: OverlaySelectProps<T>) => {
           {errorMessage}
         </Typography>
       )}
-
+      {/*TODO: add search icon*/}
       <ModalContent
-        modalVisible={!!(open || modalVisible)}
+        modalVisible={open || modalVisible}
         handleClose={handleClose}
         title={title}
         options={[...options]} // Ensure it's mutable
-        showsVerticalScrollIndicator={!!showsVerticalScrollIndicator}
+        showsVerticalScrollIndicator={showsVerticalScrollIndicator}
         renderOptionLabel={renderOptionLabel}
         isSelected={isSelected}
         handleSelectOption={handleSelectOption}
@@ -176,6 +185,8 @@ const OverlaySelect = <T,>(props: OverlaySelectProps<T>) => {
         noOptionsContainerStyle={noOptionsContainerStyle}
         panResponder={panResponder}
         optionContainerStyle={optionContainerStyle}
+        optionsContainerStyle={optionsContainerStyle}
+        searchInputProps={searchInputProps}
       />
     </View>
   );

@@ -27,13 +27,14 @@ import {
 import SelectorCuisine from '../../../../../components/SearchResultList/SearchFilterModal/FilterForm/SelectorCuisine';
 import SelectorSort from '../../../../../components/SearchResultList/SearchFilterModal/FilterForm/SelectorSort';
 import { searchFilterSchema } from '../../../../../helpers/search-filter.helper';
+import theme from '@app/theme';
+import Box from '@ui/Box';
 
 interface IEventSearchFilterProps {
   onFilter: (filter: ISearchFilterFormValues) => void;
   onResetFilter: () => void;
   isVisible: boolean;
   onClose: () => void;
-  // defaultValues: Partial<ISearchFilterFormValues>;
 }
 
 interface IPrediction {
@@ -45,21 +46,6 @@ const setValueConfig: SetValueConfig = {
   shouldValidate: true,
   shouldTouch: true,
 };
-
-// const eventSearchFilterSchema = yup.object({
-//   startDate: yup.date().nullable(),
-//   endDate: yup
-//     .date()
-//     .nullable()
-//     .test(
-//       'end-date-after-start-date',
-//       "End date can't be before start date",
-//       (endDate, context) =>
-//         !endDate ||
-//         !context.parent.startDate ||
-//         new Date(endDate) >= new Date(context.parent.startDate),
-//     ),
-// });
 
 const defaultValues: Partial<ISearchFilterFormValues> = {
   city: { name: '', latitude: 0, longitude: 0 },
@@ -73,8 +59,7 @@ const SearchFilterForm = ({
   onResetFilter,
   isVisible,
   onClose,
-}: // defaultValues,
-IEventSearchFilterProps) => {
+}: IEventSearchFilterProps) => {
   const [getPlaceInfo] = useLazyGetPlaceInfoQuery();
 
   const {
@@ -83,9 +68,6 @@ IEventSearchFilterProps) => {
     setValue,
     reset,
     watch,
-    getValues,
-    // trigger,
-    // } = useForm<IEventFilterFormValues>({
   } = useForm<ISearchFilterFormValues>({
     resolver: yupResolver(searchFilterSchema),
     mode: 'onChange',
@@ -93,7 +75,7 @@ IEventSearchFilterProps) => {
   });
   const address = useTypedSelector(state => state.auth.user.address);
 
-  const { predictions, setSearchQuery } = usePredictions({
+  const { predictions, setSearchQuery, searchQuery } = usePredictions({
     types: '(cities)',
     initialSearchQuery: address,
   });
@@ -102,9 +84,6 @@ IEventSearchFilterProps) => {
 
   const handleCitySelect = async (selectedCity: IPrediction) => {
     const { result } = await getPlaceInfo(selectedCity.place_id).unwrap();
-
-    // console.log('dsafsdf3 result', JSON.stringify(result, null, 2));
-    console.log('afdsfads3d3 selectedCity.name', selectedCity.name);
 
     setValue(
       'city',
@@ -124,10 +103,6 @@ IEventSearchFilterProps) => {
     onClose();
   };
 
-  // const handleSliderValueChange = (value: number) => {
-  //   setValue('radius', value, setValueConfig);
-  // };
-
   const handleResetPress = () => {
     reset({
       city: { name: '', latitude: 0, longitude: 0 },
@@ -138,36 +113,16 @@ IEventSearchFilterProps) => {
     onResetFilter();
   };
 
-  // const handleStartDateChange = async (selectedDate: Date) => {
-  //   setShowStartDatePicker(false);
-  //   setValue('startDate', selectedDate, setValueConfig);
-  //
-  //   await trigger(['startDate', 'endDate']);
-  // };
-
-  // const handleEndDateChange = async (selectedDate: Date) => {
-  //   setShowEndDatePicker(false);
-  //   setValue('endDate', selectedDate, setValueConfig);
-  //
-  //   await trigger(['endDate']);
-  // };
-
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onPanResponderMove: (_evt, gestureState) => {
-        // If `dy` is a negative value, it means the user is swiping upwards
-        // If `dy` is a positive value, it means the user is swiping downwards
         if (gestureState.dy > 50) {
-          // Close the modal if swiped down significantly
           onClose();
         }
       },
     }),
   ).current;
-
-  // console.log('dsfasdf3 watch()', watch());
-  console.log('dsfasdf3 getValues()', JSON.stringify(getValues(), null, 2));
 
   return (
     <Modal
@@ -181,7 +136,7 @@ IEventSearchFilterProps) => {
         <View {...panResponder.panHandlers} style={styles.content}>
           <View style={styles.titleContainer}>
             <View style={styles.selectLine}>
-              <SelectLine />
+              <SelectLine color={theme.palette.common.black} />
             </View>
 
             <Typography variant="body2">Filter</Typography>
@@ -191,6 +146,7 @@ IEventSearchFilterProps) => {
             <InputLabel>Event Location</InputLabel>
             <OverlaySelect
               showSearchInput
+              searchQuery={searchQuery}
               placeholder="Yerevan"
               title="Restaurant Location"
               options={predictions}
@@ -200,47 +156,38 @@ IEventSearchFilterProps) => {
               mapOptionToValue={option => (
                 <Text>{option?.name || watch('city.name')}</Text>
               )}
+              noOptionsTitle="No Restaurant"
               onChange={handleCitySelect}
-              onSearchQueryChange={t => {
-                console.log('dsfadf3 ttttttDDDDD - ', t);
-                setSearchQuery(t);
-              }}
+              onSearchQueryChange={setSearchQuery}
             />
           </View>
 
-          {/* Cuisine Selection */}
-          {/*  todo: value from form ->  selectedOptions={selectedCuisine} */}
-          <SelectorCuisine
-            selectedOptions={[]}
-            setSelectedOptions={option => {
-              // set value in form
-              console.log('SelectorCuisine -> option', option);
-            }}
-            options={[
-              'Armenian',
-              'Italian',
-              'French',
-              'American',
-              'European',
-              'Vegan',
-            ]}
-            // optionStyle={styles.option} // Optional: Pass custom styles for options
-          />
+          <Box>
+            <Typography variant="h6">Cuisine</Typography>
+            <SelectorCuisine
+              selectedOptions={watch('cuisines')}
+              setSelectedOptions={options => {
+                setValue('cuisines', options, setValueConfig);
+                console.log('SelectorCuisine -> options', options);
+              }}
+              options={[
+                'Armenian',
+                'Italian',
+                'French',
+                'American',
+                'European',
+                'Vegan',
+              ]}
+            />
+          </Box>
 
           <View style={styles.sliderContainer}>
-            {/*<Typography variant="subhead2">Events Within Radius</Typography>*/}
             <Typography variant="body2">Events Within Radius</Typography>
             <View style={styles.sliderAndMiles}>
               <View style={styles.sliderContent}>
-                <Typography variant="subtitle1">Distance</Typography>
                 <SelectorDistance
                   onDistanceChange={distanceRange => {
                     console.log('distanceRange', distanceRange);
-                    // set here value in form
-                    // setDistance({
-                    //   min: distanceRange.min,
-                    //   max: distanceRange.max,
-                    // });
                   }}
                   initialMinDistance={50}
                   initialMaxDistance={MAX_DISTANCE}
@@ -255,9 +202,7 @@ IEventSearchFilterProps) => {
             <SelectorSort
               onSortChange={sortType => {
                 console.log('sortType', sortType);
-                // set value in form
-                // setSelectedSort(sortType)
-              }} // Handle sorting option change
+              }}
             />
             <Button
               title="Search"

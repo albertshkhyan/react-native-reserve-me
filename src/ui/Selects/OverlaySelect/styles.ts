@@ -50,6 +50,12 @@ export const styles = StyleSheet.create({
     backgroundColor: addColorOpacity(theme.palette.common.white, 5),
     fontFamily: Fonts.regular,
   },
+  leftIcon: {
+    paddingHorizontal: 0,
+    marginRight: normalizeHorizontal(4),
+    paddingLeft: normalizeHorizontal(13),
+    paddingRight: normalizeHorizontal(4),
+  },
   valueContainerStyle: {
     flex: 1,
     justifyContent: 'center',

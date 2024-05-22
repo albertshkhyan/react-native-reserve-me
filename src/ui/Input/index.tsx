@@ -23,6 +23,8 @@ interface InputProps extends TextInputProps {
   inputContainerStyle?: StyleProp<ViewStyle>;
   inputStyle?: StyleProp<ViewStyle>;
   labelStyle?: StyleProp<ViewStyle>;
+  leftIconStyle?: StyleProp<ViewStyle>;
+  rightIconStyle?: StyleProp<ViewStyle>;
   helperTextStyle?: StyleProp<ViewStyle>;
 }
 
@@ -33,6 +35,8 @@ const Input = forwardRef<TextInput, InputProps>(
       error,
       helperText,
       leftIcon,
+      leftIconStyle,
+      rightIconStyle,
       onLeftIconPress,
       rightIcon,
       onRightIconPress,
@@ -48,7 +52,7 @@ const Input = forwardRef<TextInput, InputProps>(
   ) => {
     const handleLeftIconPress = () => {
       let inputRef = ref as React.RefObject<TextInput>;
-      inputRef.current?.focus();
+      inputRef?.current?.focus();
       onLeftIconPress?.();
     };
 
@@ -57,7 +61,9 @@ const Input = forwardRef<TextInput, InputProps>(
         {label && <Text style={[styles.label, labelStyle]}>{label}</Text>}
         <View style={[styles.inputContainer, inputContainerStyle]}>
           {leftIcon && (
-            <TouchableOpacity onPress={handleLeftIconPress} style={styles.icon}>
+            <TouchableOpacity
+              onPress={handleLeftIconPress}
+              style={[styles.icon, leftIconStyle]}>
               {leftIcon}
             </TouchableOpacity>
           )}
@@ -74,7 +80,9 @@ const Input = forwardRef<TextInput, InputProps>(
             {...rest}
           />
           {rightIcon && (
-            <TouchableOpacity onPress={onRightIconPress} style={styles.icon}>
+            <TouchableOpacity
+              onPress={onRightIconPress}
+              style={[styles.icon, rightIconStyle]}>
               {rightIcon}
             </TouchableOpacity>
           )}

@@ -25,7 +25,6 @@ export const typographyStyles: TypographyStyles = {
   },
   h6: {
     fontSize: normalizeFont(18),
-    fontWeight: 'bold',
     fontFamily: fonts.regular,
   },
   subtitle1: {

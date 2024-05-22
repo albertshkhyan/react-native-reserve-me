@@ -1,8 +1,9 @@
-import React, { useCallback, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 // import RangeSlider from '@components/RangeSlider';
 // import RangeSlider from 'rn-range-slider';
 import RangeSlider from '@components/RangeSlider';
+import Typography from '@ui/Typography';
 
 interface DistanceFilterProps {
   onDistanceChange: (distanceRange: { min: number; max: number }) => void;
@@ -56,7 +57,9 @@ const SelectorDistance: React.FC<DistanceFilterProps> = ({
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>Distance</Text>
+      <Typography variant="h6" style={styles.label}>
+        Distance
+      </Typography>
       <RangeSlider
         min={minimumDistance}
         max={maximumDistance}
@@ -97,7 +100,6 @@ const styles = StyleSheet.create({
     // alignItems: 'center',
   },
   label: {
-    fontSize: 16,
     marginBottom: 10,
   },
   distanceLabels: {

@@ -1,4 +1,4 @@
-import React, { Dispatch, FC, SetStateAction } from 'react';
+import React, { FC } from 'react';
 import { TouchableOpacity, ViewStyle } from 'react-native';
 import Typography from '@ui/Typography';
 import { styles } from './styles';
@@ -7,7 +7,7 @@ import { Flex, FlexItem } from '@components/FlexBox';
 
 interface CuisineFilterProps {
   selectedOptions: string[];
-  setSelectedOptions: Dispatch<SetStateAction<string[]>>;
+  setSelectedOptions: (options: string[]) => void;
   options: string[];
   optionStyle?: ViewStyle;
 }
@@ -41,6 +41,14 @@ const SelectorCuisine: FC<CuisineFilterProps> = ({
   options,
   optionStyle,
 }) => {
+  const handlePress = (option: string) => {
+    const newSelectedOptions = selectedOptions.includes(option)
+      ? selectedOptions.filter(item => item !== option)
+      : [...selectedOptions, option];
+
+    setSelectedOptions(newSelectedOptions);
+  };
+
   return (
     <Flex
       direction="row"
@@ -52,15 +60,7 @@ const SelectorCuisine: FC<CuisineFilterProps> = ({
         <FlexItem key={index} style={styles.flexItem}>
           <CuisineOption
             label={option}
-            onPress={() => {
-              setSelectedOptions(prev => {
-                if (prev.includes(option)) {
-                  return prev.filter(item => item !== option);
-                } else {
-                  return [...prev, option];
-                }
-              });
-            }}
+            onPress={() => handlePress(option)}
             selected={selectedOptions.includes(option)}
             style={optionStyle}
           />
