@@ -97,6 +97,8 @@ export class SceneController {
   private pose: CameraPose = { target: { x: 0, z: 0 }, yaw: 0.6, pitch: 0.85, distance: 22 };
   private goal: CameraPose = { target: { x: 0, z: 0 }, yaw: 0.6, pitch: 0.85, distance: 22 };
   private reduceMotion = false;
+  /** Edit-mode camera saved on entering guest preview, restored on leaving it. */
+  private editGoal: CameraPose | null = null;
 
   /** Frames still to draw before the loop idles. */
   private pendingFrames = SETTLE_FRAMES;
@@ -462,11 +464,14 @@ export class SceneController {
       this.grid.visible = !preview;
     }
     this.syncSelection();
-    // Guests see the room lower and closer, like walking in.
+    // Guests see the room lower and closer, like walking in. Leaving the
+    // preview returns the owner to exactly the view they were editing from.
     if (preview) {
+      this.editGoal = { ...this.goal, target: { ...this.goal.target } };
       this.goal = { ...this.goal, pitch: 0.42, distance: Math.min(this.goal.distance, 13) };
     } else {
-      this.goal = { ...this.goal, pitch: 0.95 };
+      this.goal = this.editGoal ?? { ...this.goal, pitch: 0.95 };
+      this.editGoal = null;
     }
     this.invalidate();
   }
