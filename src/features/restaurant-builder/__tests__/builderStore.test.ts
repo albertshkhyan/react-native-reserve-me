@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { addObject, createLayout, LayoutDocument, layoutStats, makeObject } from '@features/layout-engine';
+import { addObject, addOpening, createLayout, LayoutDocument, layoutStats, makeObject } from '@features/layout-engine';
 import { createBuilderStore } from '../state/builderStore';
 
 describe('builder store', () => {
@@ -145,6 +145,24 @@ describe('builder store', () => {
     store.undo();
     store.dispose();
     expect(drafts[drafts.length - 1]).toBeNull();
+  });
+
+  it('keeps one selection: an object or an opening, and drops an opening that undo removed', () => {
+    const store = createBuilderStore(createLayout('r1'), async () => {});
+    const table = makeObject(store.getState().doc, 'table.square', { x: 0, z: 0 });
+    store.commit(addObject(store.getState().doc, table), { selectedId: table.id });
+    const added = addOpening(store.getState().doc, undefined, 'door');
+    if (!added.ok) {
+      throw new Error(added.error);
+    }
+    store.commit(added.doc, { openingId: added.id!, selectedId: null });
+    expect(store.getState()).toMatchObject({ openingId: added.id, selectedId: null });
+    store.set({ selectedId: table.id });
+    expect(store.getState()).toMatchObject({ openingId: null, selectedId: table.id });
+    store.set({ openingId: added.id! });
+    expect(store.getState().selectedId).toBeNull();
+    store.undo();
+    expect(store.getState().openingId).toBeNull();
   });
 
   it('writes the draft on dispose when edits are unsaved', () => {

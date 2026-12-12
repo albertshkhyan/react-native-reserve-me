@@ -2,6 +2,7 @@ import { AssetDefinition, findAsset } from '../assets/registry';
 import { chairsForTable } from './chairs';
 import { Bounds, Shape, placeFootprint, separation, shapeInsideBounds } from './geometry';
 import { Floor, PlacedObject, PlacementCheck, RoomSpec } from './types';
+import { openingClearance, openingLabel } from './walls';
 
 /** Radius of a chair's collision circle, in meters. */
 export const CHAIR_RADIUS = 0.24;
@@ -63,6 +64,17 @@ export const checkPlacement = (
   }
   if (!asset.collides) {
     return { validity: 'valid', conflicts: [] };
+  }
+  // A door's swing and approach stay free (a layout aid, not an egress rule).
+  for (const o of floor.openings ?? []) {
+    const zone = openingClearance(floor.room, o);
+    if (zone && shapes.some(s => separation(s, zone) < -1e-6)) {
+      return {
+        validity: 'invalid',
+        reason: `In front of the ${openingLabel(o).toLowerCase()}`,
+        conflicts: [],
+      };
+    }
   }
 
   const collisions: string[] = [];

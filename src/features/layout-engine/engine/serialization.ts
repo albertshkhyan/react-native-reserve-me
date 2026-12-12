@@ -1,6 +1,7 @@
 import { findAsset } from '../assets/registry';
 import { findPreset } from './environment';
 import { findTheme } from './themes';
+import { WALL_SIDES } from './walls';
 import { defaultMinParty } from './tables';
 import { LAYOUT_SCHEMA_VERSION, LayoutDocument } from './types';
 
@@ -74,6 +75,20 @@ const validate = (doc: any): string | null => {
     }
     if (!Array.isArray(floor.objects)) {
       return 'Bad object list';
+    }
+    if (floor.openings !== undefined) {
+      if (!Array.isArray(floor.openings)) {
+        return 'Bad opening list';
+      }
+      for (const o of floor.openings) {
+        // An unknown kind (newer app) is kept and drawn as an open passage.
+        if (typeof o?.id !== 'string' || typeof o.kind !== 'string' || !WALL_SIDES.includes(o.side)) {
+          return 'Bad opening';
+        }
+        if (!isNum(o.offset) || !isNum(o.width) || o.width <= 0) {
+          return `Bad opening size on ${o.id}`;
+        }
+      }
     }
     for (const o of floor.objects) {
       if (typeof o?.id !== 'string' || typeof o.assetId !== 'string') {

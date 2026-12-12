@@ -1,6 +1,7 @@
 import { useRef, useSyncExternalStore } from 'react';
 import {
   AssetCategory,
+  findOpening,
   History,
   getFloor,
   LayoutDocument,
@@ -25,6 +26,8 @@ export interface BuilderState {
   doc: LayoutDocument;
   floorId: string;
   selectedId: string | null;
+  /** Selected door, window or passage; never set together with `selectedId`. */
+  openingId: string | null;
   mode: EditorMode;
   canUndo: boolean;
   canRedo: boolean;
@@ -82,6 +85,7 @@ export const createBuilderStore = (
     doc: initial,
     floorId: getFloor(initial).id,
     selectedId: null,
+    openingId: null,
     mode: 'edit',
     canUndo: false,
     canRedo: false,
@@ -126,6 +130,12 @@ export const createBuilderStore = (
 
   const setState = (patch: Partial<BuilderState>) => {
     state = { ...state, ...patch };
+    // One selection at a time: the newer of an object and an opening wins.
+    if (patch.openingId) {
+      state.selectedId = null;
+    } else if (patch.selectedId) {
+      state.openingId = null;
+    }
     emit();
   };
 
@@ -133,6 +143,9 @@ export const createBuilderStore = (
     selectedId && getFloor(doc, state.floorId).objects.some(o => o.id === selectedId)
       ? selectedId
       : null;
+
+  const keepOpeningValid = (doc: LayoutDocument, id: string | null) =>
+    id && findOpening(getFloor(doc, state.floorId), id) ? id : null;
 
   const saveNow = async () => {
     if (timer) {
@@ -179,7 +192,8 @@ export const createBuilderStore = (
     setState({
       ...patch,
       doc,
-      selectedId: keepSelectionValid(doc, patch.selectedId ?? state.selectedId),
+      selectedId: keepSelectionValid(doc, 'selectedId' in patch ? patch.selectedId ?? null : state.selectedId),
+      openingId: keepOpeningValid(doc, 'openingId' in patch ? patch.openingId ?? null : state.openingId),
       canUndo: history.canUndo,
       canRedo: history.canRedo,
       save: doc === savedDoc ? 'saved' : 'unsaved',

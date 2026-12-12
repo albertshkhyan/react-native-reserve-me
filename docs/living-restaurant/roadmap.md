@@ -57,6 +57,17 @@ The phases follow spec §18. Each one ships independently and ends with tsc, lin
 
 Rooms get wall segments with doors, windows and openings. Room kinds become zones (kitchen, bar, reception, restrooms, entrance). Columns, partitions, ceiling height, multi-select, group, mirror, alignment guides and a measuring tool also come here, along with wall cut-away while editing interiors. "Multiple floors" with stairs means levels with elevation. Today's "floors" are separate rooms, so this needs a schema v3 migration.
 
+Phase 2 is built in steps. Each step ships with unit tests, a Maestro flow and a full iOS run before the next one starts.
+
+| Step | Scope | Acceptance |
+|---|---|---|
+| 2A | Doors, windows, openings and the main entrance in the outer walls | Add, slide along a wall, move to another wall, resize, flip, delete; each is one undo step. Openings can't overlap each other or the wall ends. Furniture can't stand in a door's swing or its approach area, and the reason is shown. Walls are built around the openings; doors open with an animation (instant under Reduce Motion). Resizing a room is refused if an opening would no longer fit. Old documents load with no openings. Booking data is untouched. |
+| 2B | Functional zones: kitchen, bar, reception, restrooms, entrance area | Zones are rectangles on the floor with a label. Reservable tables in a kitchen or restroom zone are refused. Zones never change table availability. |
+| 2C | Columns, partitions and ceiling height | Columns and partitions collide like furniture. The ceiling height setting is limited to a sensible range. |
+| 2D | Multi-select, group, mirror, alignment guides and a measuring tool | A group moves as one undo step. Guides show when edges or centres line up. The measuring tool shows the distance in meters and is labelled as a layout aid. |
+| 2E | Levels with elevation and stairs (schema v3) | v2 documents migrate without loss. Tables keep their ids, so bookings still match. |
+| 2F | Furniture library | Waits on D1. |
+
 ### Phase 3: Living Restaurant (needs D1, D2)
 
 - A navigation grid built from the layout (walkable cells around the collision footprints), with A* and path smoothing. It's pure TypeScript and unit-tested. The same grid gives "blocked entrance", "unreachable table" and "narrow passage" hints, shown in the editor.
@@ -118,7 +129,9 @@ Budgets are set per device once the probe has run on real phones (D2). The probe
 | GLB loader + cache | 2, 16 | 1 | blocked on D1 | |
 | Occupancy heatmap, capacity by time | 11 | 6 | done (spec 1) | flow 26 |
 | Layout hints (not compliance) | 5 | 6 | done (spec 1) | flow 26 |
-| Walls, doors, windows, zones | 1 | 2 | not started | |
+| Doors, double doors, windows, open passages, guest entrance (2A) | 1 | 2 | done* | `openings.test.ts` (12 tests); flow 16; simulator screenshots |
+| Door opening animation | 1 | 2 | done* | `SceneController.stepDoors`; judged by eye |
+| Functional zones (2B) | 1 | 2 | not started | |
 | Levels with stairs | 1 | 2 | not started | |
 | Navigation grid + A* | 5 | 3 | not started | |
 | Characters + state machine | 4 | 3 | blocked on D1 | |
@@ -137,3 +150,12 @@ Budgets are set per device once the probe has run on real phones (D2). The probe
 - **Floor is tiled in 1 m squares.** With the camera farther back, the iOS simulator's GL stopped drawing one of the two room-sized floor triangles, so half the floor showed the sky colour. A/B tests ruled out the view offset and the sun position; the trigger was the camera distance. 2 m tiles still lost one triangle at the screen edge, and 1 m tiles (about 600 triangles for 15 × 20 m) fixed it in screenshots. It isn't known whether phones do the same. Walls are still single boxes; watch for the same fault on long walls.
 - **Undo.** Themes and lighting presets are each one undo step. Day/night still works and clears any preset.
 - **Not built in Phase 1:** custom colours, and real-time PBR material previews (these need a PBR renderer and a device budget, D2). There is still no GLB loader or cache (D1).
+
+## 8. Phase 2 notes
+
+- **2A, openings.** A room's outer walls carry doors, double doors, windows and open passages. They are stored per room as `openings` (optional, so older documents load with none and the schema stays v2). An unknown kind from a newer app is kept and drawn as a passage. Each opening sits at an offset from the middle of its wall, snapped to 0.1 m, and keeps 0.3 m of wall to the corners and to the next opening.
+- Doors and passages keep a clear area inside the room: 1 m deep, or the leaf length if that is longer. Furniture can't be placed there, and a door can't be moved onto furniture; both show the reason. Rugs don't collide, so they may lie there. This is a layout aid, not an egress or accessibility rule.
+- A room resize is refused if an opening would no longer fit. Openings keep their offset from the wall's middle, so a centred door stays centred.
+- New openings go on the wall the camera faces across the room, so they appear in view. In Design view the selected door swings open (instantly under Reduce Motion); in Guest view the entrance stands open. Every inspector control (wall, position, width, hinge, entrance, delete) works without dragging.
+- Not built in 2A: dragging a door along the walls in a Maestro flow (Maestro can't target a wall reliably; the drag shares its code path with the inspector's position control), custom room shapes, and inner walls (2C).
+

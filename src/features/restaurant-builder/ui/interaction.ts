@@ -38,6 +38,17 @@ import {
   setObjectMaterial,
   setWallMaterial,
   ThemeId,
+  addOpening,
+  checkOpening,
+  describeOpening,
+  findOpening,
+  nearestWall,
+  OpeningKind,
+  OpeningPatch,
+  removeOpening,
+  snapOffset,
+  updateOpening,
+  WallOpening,
 } from '@features/layout-engine';
 import { SceneController } from '../render/SceneController';
 import { BuilderStore } from '../state/builderStore';
@@ -49,6 +60,13 @@ const haptic = {
 };
 
 export type Notice = { text: string; tone: 'info' | 'warning' | 'error' };
+
+/** A door, window or passage sliding along the walls. */
+interface OpeningDrag {
+  original: WallOpening;
+  candidate: WallOpening;
+  error: string | null;
+}
 
 interface DragSession {
   kind: 'move' | 'new';
@@ -96,6 +114,7 @@ export class BuilderInteraction {
   /** Viewer mode (guest booking, live floor): taps pick tables, nothing can be edited. */
   readOnly = false;
   private drag: DragSession | null = null;
+  private openingDrag: OpeningDrag | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -145,9 +164,18 @@ export class BuilderInteraction {
       }
       return;
     }
-    if (id !== s.selectedId) {
-      this.store.set({ selectedId: id });
-      if (id) {
+    if (id) {
+      if (id !== s.selectedId) {
+        this.store.set({ selectedId: id });
+        haptic.tick();
+      }
+      return;
+    }
+    // Nothing on the floor: a door, window or passage in the wall, or its floor mark.
+    const opening = this.scene?.pickOpening(x, y) ?? null;
+    if (opening !== s.openingId || s.selectedId) {
+      this.store.set({ selectedId: null, openingId: opening });
+      if (opening) {
         haptic.tick();
       }
     }
@@ -195,9 +223,19 @@ export class BuilderInteraction {
     }
   }
 
-  /** Starts moving the selected object if the touch is on it. */
+  /** Starts moving the selected object (or door, window, passage) if the touch is on it. */
   beginMove(x: number, y: number): boolean {
     const s = this.store.getState();
+    if (this.scene && !this.readOnly && s.mode === 'edit' && s.openingId) {
+      const o = findOpening(this.floor, s.openingId);
+      if (!o || this.scene.pickOpening(x, y) !== o.id) {
+        return false;
+      }
+      this.openingDrag = { original: o, candidate: o, error: null };
+      this.store.set({ feedback: { validity: 'valid', conflicts: [], label: 'Slide along the walls' } });
+      haptic.tick();
+      return true;
+    }
     if (!this.scene || this.readOnly || s.mode !== 'edit' || !s.selectedId) {
       return false;
     }
@@ -224,7 +262,65 @@ export class BuilderInteraction {
   }
 
   moveTo(x: number, y: number) {
+    if (this.openingDrag) {
+      this.updateOpeningDrag(this.scene?.floorPoint(x, y) ?? null);
+      return;
+    }
     this.updateDrag(this.scene?.floorPoint(x, y) ?? null, false);
+  }
+
+  private updateOpeningDrag(p: Vec2 | null) {
+    const d = this.openingDrag;
+    if (!d || !this.scene || !p) {
+      return;
+    }
+    const wall = nearestWall(this.floor.room, p);
+    const candidate = { ...d.candidate, side: wall.side, offset: snapOffset(wall.offset) };
+    if (candidate.side === d.candidate.side && candidate.offset === d.candidate.offset) {
+      return;
+    }
+    const error = checkOpening(this.floor, candidate);
+    const verdictChanged = error !== d.error;
+    d.candidate = candidate;
+    d.error = error;
+    this.scene.setOpeningPreview(candidate, error ? 'invalid' : 'valid');
+    if (verdictChanged) {
+      this.store.set({
+        feedback: error
+          ? { validity: 'invalid', conflicts: [], reason: error, label: error }
+          : { validity: 'valid', conflicts: [], label: 'Fits here' },
+      });
+      if (error) {
+        haptic.tick();
+      }
+    }
+  }
+
+  private endOpeningDrag(d: OpeningDrag, cancelled: boolean) {
+    this.scene?.setOpeningPreview(null);
+    this.store.set({ feedback: null });
+    const moved = d.candidate.side !== d.original.side || d.candidate.offset !== d.original.offset;
+    if (cancelled || !moved) {
+      return;
+    }
+    if (d.error) {
+      haptic.refuse();
+      this.notify(`${d.error} — not moved`, 'error');
+      return;
+    }
+    const s = this.store.getState();
+    const result = updateOpening(s.doc, s.floorId, d.original.id, {
+      side: d.candidate.side,
+      offset: d.candidate.offset,
+    });
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    // The whole slide is one undoable step.
+    this.store.commit(result.doc);
+    haptic.place();
   }
 
   /** Starts dragging a new item out of the asset tray. */
@@ -242,7 +338,7 @@ export class BuilderInteraction {
       candidate: object,
       check: { validity: 'invalid', conflicts: [], reason: 'cancel' },
     };
-    this.store.set({ selectedId: null });
+    this.store.set({ selectedId: null, openingId: null });
     haptic.tick();
   }
 
@@ -254,6 +350,12 @@ export class BuilderInteraction {
   }
 
   endDrag(cancelled = false) {
+    if (this.openingDrag) {
+      const od = this.openingDrag;
+      this.openingDrag = null;
+      this.endOpeningDrag(od, cancelled);
+      return;
+    }
     const d = this.drag;
     this.drag = null;
     if (!d || !this.scene) {
@@ -286,7 +388,60 @@ export class BuilderInteraction {
   }
 
   get dragging() {
-    return this.drag !== null;
+    return this.drag !== null || this.openingDrag !== null;
+  }
+
+  // ----- doors, windows and passages -------------------------------------------
+
+  /** Adds one to the wall the camera faces, so it appears in view. */
+  addOpening(kind: OpeningKind) {
+    const s = this.store.getState();
+    const result = addOpening(s.doc, s.floorId, kind, this.scene?.facingWall() ?? 'north');
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    this.store.commit(result.doc, { openingId: result.id!, selectedId: null });
+    haptic.place();
+  }
+
+  selectOpening(id: string | null) {
+    this.store.set({ openingId: id, selectedId: null });
+  }
+
+  private get selectedOpening() {
+    return findOpening(this.floor, this.store.getState().openingId);
+  }
+
+  /** Moves, resizes, flips or marks the selected opening; refused with the reason. */
+  editOpening(patch: OpeningPatch) {
+    const o = this.selectedOpening;
+    if (!o) {
+      return;
+    }
+    const s = this.store.getState();
+    const result = updateOpening(s.doc, s.floorId, o.id, patch);
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    this.store.commit(result.doc);
+    haptic.tick();
+  }
+
+  removeSelectedOpening() {
+    const o = this.selectedOpening;
+    if (!o) {
+      return;
+    }
+    const s = this.store.getState();
+    const result = removeOpening(s.doc, s.floorId, o.id);
+    if (result.ok) {
+      this.store.commit(result.doc, { openingId: null });
+      this.notify(`${describeOpening(o)} removed — Undo to restore`);
+    }
   }
 
   // ----- panel actions ---------------------------------------------------------
@@ -475,7 +630,7 @@ export class BuilderInteraction {
     if (floorId === s.floorId) {
       return;
     }
-    this.store.set({ floorId, selectedId: null, previewTableId: null });
+    this.store.set({ floorId, selectedId: null, openingId: null, previewTableId: null });
     // A short fade-and-frame when changing rooms.
     setTimeout(() => this.scene?.frameRoom(), 0);
     haptic.tick();
@@ -489,7 +644,7 @@ export class BuilderInteraction {
       this.notify(result.error, 'error');
       return;
     }
-    this.store.commit(result.doc, { floorId: result.id!, selectedId: null });
+    this.store.commit(result.doc, { floorId: result.id!, selectedId: null, openingId: null });
     setTimeout(() => this.scene?.frameRoom(), 0);
     haptic.place();
   }
@@ -512,7 +667,7 @@ export class BuilderInteraction {
       this.notify(result.error, 'error');
       return;
     }
-    this.store.commit(result.doc, { floorId: result.doc.floors[0].id, selectedId: null });
+    this.store.commit(result.doc, { floorId: result.doc.floors[0].id, selectedId: null, openingId: null });
     setTimeout(() => this.scene?.frameRoom(), 0);
   }
 

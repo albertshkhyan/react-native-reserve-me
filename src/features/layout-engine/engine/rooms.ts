@@ -5,6 +5,8 @@ import { objectShapes, roomBounds } from './placement';
 import { shapeInsideBounds } from './geometry';
 import { Floor, FloorKind, LayoutDocument, ROOM_LIMITS, RoomSpec } from './types';
 import { OpResult } from './tableOps';
+import { checkOpening, openingsOf } from './openings';
+import { WALL_LABELS, openingLabel } from './walls';
 
 /** Plain-language problem with a room size, or null when it is allowed. */
 export const validateRoomSize = (width: number, length: number): string | null => {
@@ -50,6 +52,17 @@ export const resizeRoom = (
       error: `${outside.length} ${outside.length === 1 ? 'item would' : 'items would'} be outside the walls. Move ${outside.length === 1 ? 'it' : 'them'} in first.`,
       outside,
     };
+  }
+  // Openings keep their offset from the wall's middle; each must still fit.
+  const resized = { ...floor, room };
+  for (const o of openingsOf(floor)) {
+    const problem = checkOpening(resized, o);
+    if (problem) {
+      return {
+        ok: false,
+        error: `The ${openingLabel(o).toLowerCase()} on the ${WALL_LABELS[o.side].toLowerCase()} wouldn’t fit (${problem.charAt(0).toLowerCase()}${problem.slice(1)}). Move it first.`,
+      };
+    }
   }
   return { ok: true, doc: updateFloor(doc, floor.id, f => ({ ...f, room })) };
 };

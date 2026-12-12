@@ -17,6 +17,8 @@ export * from './engine/suggestions';
 export * from './engine/environment';
 export * from './engine/themes';
 export * from './engine/rooms';
+export * from './engine/walls';
+export * from './engine/openings';
 export * from './engine/templates';
 export * from './engine/ids';
 export * from './assets/registry';

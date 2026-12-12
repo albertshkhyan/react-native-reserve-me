@@ -114,12 +114,36 @@ export interface RoomSpec {
 /** What kind of space a floor is. Terraces make their tables outdoor tables. */
 export type FloorKind = 'indoor' | 'terrace' | 'vip';
 
+/**
+ * Outer wall of a room. North is the far wall (-z) from the default camera,
+ * south the near one (+z), west -x, east +x.
+ */
+export type WallSide = 'north' | 'east' | 'south' | 'west';
+
+export type OpeningKind = 'door' | 'doubleDoor' | 'window' | 'opening';
+
+/** A door, window or open passage cut into one of a room's outer walls. */
+export interface WallOpening {
+  id: string;
+  kind: OpeningKind;
+  side: WallSide;
+  /** Centre along the wall, meters from the wall's middle (+x on north/south, +z on east/west). */
+  offset: number;
+  width: number;
+  /** Doors: the jamb the hinge is on, seen from inside the room facing the wall. */
+  hinge?: 'left' | 'right';
+  /** The guests' way in. At most one per room. */
+  entrance?: boolean;
+}
+
 export interface Floor {
   id: string;
   name: string;
   kind: FloorKind;
   room: RoomSpec;
   objects: PlacedObject[];
+  /** Absent in documents saved before openings existed: no openings. */
+  openings?: WallOpening[];
 }
 
 export interface LayoutDocument {

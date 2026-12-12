@@ -10,8 +10,11 @@ import {
   PlacedObject,
   PlacementValidity,
   Vec2,
+  WallOpening,
+  WallSide,
 } from '@features/layout-engine';
 import { buildModel, coverRadius, modelKey, overrideMaterials, setShadeGlow } from './models';
+import { BuiltWall, buildWalls, DoorLeaf } from './walls';
 
 /**
  * Owns the three.js scene for the builder. It is driven imperatively from
@@ -53,6 +56,10 @@ interface Entry {
 
 /** How long a newly placed object takes to scale in. */
 const GROW_SECONDS = 0.26;
+/** A door takes this long to swing fully open. */
+const DOOR_SECONDS = 0.6;
+/** Smooth start and stop for a swinging door. */
+const doorEase = (t: number) => t * t * (3 - 2 * t);
 
 /** Ease-out with a small overshoot, so a placed item "lands". */
 function landEase(t: number) {
@@ -109,7 +116,14 @@ export class SceneController {
   private objectsRoot = new THREE.Group();
   private entries = new Map<string, Entry>();
   private roomGroup = new THREE.Group();
-  private walls: { mesh: THREE.Mesh; normal: THREE.Vector3; height: number }[] = [];
+  private walls: BuiltWall[] = [];
+  /** Door leaves per opening id; `open` eases 0 (shut) to 1 (open). */
+  private doors = new Map<string, { leaves: DoorLeaf[]; open: number }>();
+  private openingMarks = new Map<string, THREE.Mesh>();
+  private openingTargets: THREE.Object3D[] = [];
+  private openingId: string | null = null;
+  /** An opening being dragged: drawn in place of its saved version. */
+  private openingPreview: { o: WallOpening; validity: PlacementValidity } | null = null;
   private grid?: THREE.LineSegments;
   private floorMesh?: THREE.Mesh;
   private roomKey = '';
@@ -425,9 +439,13 @@ export class SceneController {
     this.invalidate();
   }
 
-  private syncRoom(floor: Floor) {
+  private syncRoom(saved: Floor) {
+    const p = this.openingPreview;
+    const floor = p
+      ? { ...saved, openings: (saved.openings ?? []).map(o => (o.id === p.o.id ? p.o : o)) }
+      : saved;
     const r = floor.room;
-    const key = `${r.width}|${r.length}|${r.wallHeight}|${r.floorMaterial}|${r.wallMaterial}`;
+    const key = `${r.width}|${r.length}|${r.wallHeight}|${r.floorMaterial}|${r.wallMaterial}|${JSON.stringify(floor.openings ?? [])}`;
     if (key === this.roomKey) {
       return;
     }
@@ -467,25 +485,19 @@ export class SceneController {
     this.grid.visible = !this.preview;
     this.roomGroup.add(this.grid);
 
-    const wm = materialOf(r.wallMaterial);
-    const wallMat = new THREE.MeshLambertMaterial({ color: wm.color });
-    const t = 0.15;
-    const h = r.wallHeight;
-    const specs: [number, number, number, number, THREE.Vector3][] = [
-      [r.width + t * 2, 0, -hl - t / 2, t, new THREE.Vector3(0, 0, -1)],
-      [r.width + t * 2, 0, hl + t / 2, t, new THREE.Vector3(0, 0, 1)],
-      [t, -hw - t / 2, 0, r.length, new THREE.Vector3(-1, 0, 0)],
-      [t, hw + t / 2, 0, r.length, new THREE.Vector3(1, 0, 0)],
-    ];
-    for (const [w, x, z, d, normal] of specs) {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 1, d), wallMat);
-      wall.position.set(x, h / 2, z);
-      wall.scale.y = h;
-      wall.castShadow = true;
-      wall.receiveShadow = true;
-      this.roomGroup.add(wall);
-      this.walls.push({ mesh: wall, normal, height: h });
+    const built = buildWalls(floor, this.roomGroup);
+    this.walls = built.walls;
+    this.openingTargets = built.targets;
+    this.openingMarks = built.marks;
+    // Doors keep their swing across rebuilds (a resize, a material change).
+    const doors = new Map<string, { leaves: DoorLeaf[]; open: number }>();
+    for (const [id, leaves] of built.doors) {
+      const open = this.doors.get(id)?.open ?? 0;
+      leaves.forEach(l => (l.pivot.rotation.y = l.openAngle * doorEase(open)));
+      doors.set(id, { leaves, open });
     }
+    this.doors = doors;
+    this.syncOpeningMarks();
 
     const span = Math.max(r.width, r.length) / 2 + 3;
     const cam = this.sun.shadow.camera;
@@ -644,6 +656,7 @@ export class SceneController {
       this.grid.visible = !preview;
     }
     this.syncSelection();
+    this.syncOpeningMarks();
     // Guests see the room lower and closer, like walking in. Leaving the
     // preview returns the owner to exactly the view they were editing from.
     if (preview) {
@@ -782,10 +795,9 @@ export class SceneController {
     // Cutaway: walls between the camera and the room drop to a low stub.
     const eye = this.camera.position;
     for (const w of this.walls) {
-      const toward = w.normal.x * (eye.x - w.mesh.position.x) + w.normal.z * (eye.z - w.mesh.position.z);
-      const h = toward > 0 ? 0.12 : w.height;
-      w.mesh.scale.y = h;
-      w.mesh.position.y = h / 2;
+      const at = w.group.position;
+      const toward = w.normal.x * (eye.x - at.x) + w.normal.z * (eye.z - at.z);
+      w.group.scale.y = toward > 0 ? 0.12 / w.height : 1;
     }
   }
 
@@ -846,6 +858,81 @@ export class SceneController {
     return { x: origin.x + direction.x * t, z: origin.z + direction.z * t };
   }
 
+  /** Id of the door, window or passage under a view coordinate (in the wall or its floor mark). */
+  pickOpening(x: number, y: number): string | null {
+    this.setRay(x, y);
+    const marks = [...this.openingMarks.values()].filter(m => m.visible);
+    const hits = this.raycaster.intersectObjects([...this.openingTargets, ...marks], false);
+    return (hits[0]?.object.userData.openingId as string | undefined) ?? null;
+  }
+
+  /** Selects a door, window or passage: its floor mark is highlighted and a door swings open. */
+  setSelectedOpening(id: string | null) {
+    if (id === this.openingId) {
+      return;
+    }
+    this.openingId = id;
+    this.syncOpeningMarks();
+    this.invalidate();
+  }
+
+  private syncOpeningMarks() {
+    const dragged = this.openingPreview;
+    for (const [id, mark] of this.openingMarks) {
+      const m = mark.material as THREE.MeshBasicMaterial;
+      const selected = id === this.openingId;
+      mark.visible = !this.preview;
+      m.color.set(
+        dragged?.o.id === id
+          ? VALIDITY_COLORS[dragged.validity]
+          : selected
+          ? VALIDITY_COLORS.selected
+          : '#1B1B1F',
+      );
+      m.opacity = selected || dragged?.o.id === id ? 0.4 : 0.1;
+    }
+  }
+
+  /** Draws `o` in place of the saved opening with the same id while it is dragged; null ends it. */
+  setOpeningPreview(o: WallOpening | null, validity: PlacementValidity = 'valid') {
+    this.openingPreview = o ? { o, validity } : null;
+    if (this.floor) {
+      this.syncRoom(this.floor);
+    }
+    this.syncOpeningMarks();
+    this.invalidate();
+  }
+
+  /** The wall the camera faces across the room, where a new door is easiest to see. */
+  facingWall(): WallSide {
+    const ex = Math.sin(this.goal.yaw);
+    const ez = Math.cos(this.goal.yaw);
+    if (Math.abs(ez) >= Math.abs(ex)) {
+      return ez > 0 ? 'north' : 'south';
+    }
+    return ex > 0 ? 'west' : 'east';
+  }
+
+  /** Opens the selected door, and the entrance for guests; returns true while any door moves. */
+  private stepDoors(dt: number) {
+    let moving = false;
+    const entrance = this.floor?.openings?.find(o => o.entrance)?.id;
+    for (const [id, d] of this.doors) {
+      const target = id === this.openingId || (this.preview && id === entrance) ? 1 : 0;
+      if (d.open === target) {
+        continue;
+      }
+      d.open = this.reduceMotion
+        ? target
+        : target > d.open
+        ? Math.min(target, d.open + dt / DOOR_SECONDS)
+        : Math.max(target, d.open - dt / DOOR_SECONDS);
+      d.leaves.forEach(l => (l.pivot.rotation.y = l.openAngle * doorEase(d.open)));
+      moving = moving || d.open !== target;
+    }
+    return moving;
+  }
+
   /** Id of the object under a view coordinate, if any. */
   pick(x: number, y: number): string | null {
     this.setRay(x, y);
@@ -872,7 +959,8 @@ export class SceneController {
     this.lastTick = now;
     const camMoving = this.stepCamera(dt);
     const growing = this.stepGrowth(dt);
-    const moving = this.stepMarkers(dt) || growing || camMoving;
+    const swinging = this.stepDoors(dt);
+    const moving = this.stepMarkers(dt) || growing || camMoving || swinging;
     if (moving || this.pendingFrames > 0) {
       this.pendingFrames = moving ? SETTLE_FRAMES : Math.max(0, this.pendingFrames - 1);
       const t0 = Date.now();

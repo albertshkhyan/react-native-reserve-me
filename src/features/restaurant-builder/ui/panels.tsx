@@ -25,6 +25,14 @@ import {
   MaterialId,
   THEMES,
   ENVIRONMENT_PRESETS,
+  describeOpening,
+  findOpening,
+  OPENING_KINDS,
+  OPENING_SPECS,
+  openingSpec,
+  openingsOf,
+  WALL_LABELS,
+  WALL_SIDES,
 } from '@features/layout-engine';
 import { VALIDITY_COLORS } from '../render/SceneController';
 import { useBuilder } from '../state/builderStore';
@@ -237,6 +245,100 @@ export const Inspector = () => {
           </View>
         </>
       )}
+    </View>
+  );
+};
+
+const offsetText = (offset: number) =>
+  offset === 0 ? 'Middle' : `${offset > 0 ? '+' : '−'}${Math.abs(offset).toFixed(1)} m`;
+
+/** The selected door, window or passage. Every control here also works without dragging. */
+export const OpeningInspector = () => {
+  const interaction = useInteraction();
+  const o = useBuilder(interaction.store, s => findOpening(getFloor(s.doc, s.floorId), s.openingId));
+  if (!o) {
+    return null;
+  }
+  const spec = openingSpec(o.kind);
+  const isWindow = o.kind === 'window';
+  return (
+    <View testID="opening-inspector">
+      <View style={styles.inspectorHead}>
+        <View style={styles.flex}>
+          <Text style={styles.title} testID="opening-title">
+            {describeOpening(o)}
+          </Text>
+          <Text style={styles.sub}>
+            {isWindow
+              ? 'Drag it along the walls'
+              : 'Drag it along the walls. The shaded floor in front stays free.'}
+          </Text>
+        </View>
+        <IconButton icon="check" label="Done" onPress={() => interaction.selectOpening(null)} testID="opening-done" />
+      </View>
+      <View style={styles.wrapRow}>
+        {WALL_SIDES.map(side => (
+          <SmallChip
+            key={side}
+            label={WALL_LABELS[side]}
+            active={o.side === side}
+            onPress={() => o.side !== side && interaction.editOpening({ side, offset: 0 })}
+            testID={`opening-wall-${side}`}
+          />
+        ))}
+      </View>
+      <View style={styles.miniRow}>
+        <Mini
+          label="Position"
+          value={offsetText(o.offset)}
+          onMinus={() => interaction.editOpening({ offset: o.offset - 0.1 })}
+          onPlus={() => interaction.editOpening({ offset: o.offset + 0.1 })}
+          testID="opening-offset"
+        />
+        <Mini
+          label="Width"
+          value={`${o.width.toFixed(1)} m`}
+          onMinus={() => interaction.editOpening({ width: Math.max(spec.minWidth, o.width - 0.1) })}
+          onPlus={() => interaction.editOpening({ width: Math.min(spec.maxWidth, o.width + 0.1) })}
+          testID="opening-width"
+        />
+      </View>
+      <View style={[styles.wrapRow, styles.gap14]}>
+        {spec.leaves === 1 && (
+          <>
+            <SmallChip
+              label="Hinge left"
+              active={o.hinge !== 'right'}
+              onPress={() => interaction.editOpening({ hinge: 'left' })}
+              testID="opening-hinge-left"
+            />
+            <SmallChip
+              label="Hinge right"
+              active={o.hinge === 'right'}
+              onPress={() => interaction.editOpening({ hinge: 'right' })}
+              testID="opening-hinge-right"
+            />
+          </>
+        )}
+        {!isWindow && (
+          <Toggle
+            label="Guest entrance"
+            value={!!o.entrance}
+            onChange={v => interaction.editOpening({ entrance: v })}
+            testID="opening-entrance"
+          />
+        )}
+      </View>
+      <View style={styles.actions}>
+        <IconButton
+          icon="trash"
+          label={`Remove ${spec.label.toLowerCase()}`}
+          text="Delete"
+          showLabel
+          onPress={() => interaction.removeSelectedOpening()}
+          testID="opening-delete"
+        />
+      </View>
     </View>
   );
 };
@@ -469,6 +571,29 @@ export const RoomPanel = () => {
         what="walls"
         testPrefix="wall"
       />
+      <Text style={[styles.stepperLabel, styles.gap14]}>Doors and windows</Text>
+      <View style={styles.wrapRow}>
+        {OPENING_KINDS.map(kind => (
+          <SmallChip
+            key={kind}
+            label={`+ ${OPENING_SPECS[kind].label}`}
+            onPress={() => interaction.addOpening(kind)}
+            testID={`add-${kind}`}
+          />
+        ))}
+      </View>
+      {openingsOf(floor).length > 0 && (
+        <View style={styles.wrapRow}>
+          {openingsOf(floor).map((o, i) => (
+            <SmallChip
+              key={o.id}
+              label={describeOpening(o)}
+              onPress={() => interaction.selectOpening(o.id)}
+              testID={`opening-${i}`}
+            />
+          ))}
+        </View>
+      )}
       <Text style={[styles.stepperLabel, styles.gap14]}>Rooms</Text>
       {adding ? (
         <View style={styles.wrapRow}>

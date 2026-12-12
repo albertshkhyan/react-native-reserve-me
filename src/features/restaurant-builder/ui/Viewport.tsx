@@ -109,6 +109,9 @@ const Viewport = ({ onReady }: { onReady?: (scene: SceneController) => void }) =
           scene.setPreview(s.mode === 'preview');
           scene.setSelected(s.mode === 'edit' ? s.selectedId : null);
         }
+        if (force || s.openingId !== last.openingId || s.mode !== last.mode) {
+          scene.setSelectedOpening(s.mode === 'edit' ? s.openingId : null);
+        }
         last = s;
       };
       sync(true);
