@@ -4,13 +4,17 @@ import MapIcon from '@assets/icons/map-icon.svg';
 import theme from '@app/theme';
 import { normalizeVertical } from '@utils/responsiveDesign.utils';
 
-interface FilterButtonProps {
-  onPress: () => void;
+interface MapButtonProps {
+  onPress?: () => void;
+  disabled?: boolean;
 }
 
-const MapButton: React.FC<FilterButtonProps> = ({ onPress }) => {
+const MapButton: React.FC<MapButtonProps> = ({ onPress, disabled }) => {
   return (
-    <TouchableOpacity style={styles.button} onPress={onPress}>
+    <TouchableOpacity
+      style={[styles.button, disabled && styles.disabled]}
+      onPress={onPress}
+      disabled={disabled}>
       <MapIcon color={theme.palette.common.gray[800]} width={16} height={16} />
     </TouchableOpacity>
   );
@@ -26,6 +30,9 @@ const styles = StyleSheet.create({
     height: normalizeVertical(44),
     borderColor: theme.palette.common.gray[800],
     borderWidth: 1,
+  },
+  disabled: {
+    opacity: 0.4,
   },
 });
 

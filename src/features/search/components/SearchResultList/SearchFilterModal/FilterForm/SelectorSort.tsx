@@ -4,14 +4,15 @@ import { SortCriteria } from '../../../../enums/sort.enum';
 
 const SelectorSort: FC<{
   onSortChange: (sortType: SortCriteria) => void;
-}> = ({ onSortChange }) => {
-  // State to manage the selected sorting option
-  const [selectedSort, setSelectedSort] = useState('');
+  value?: SortCriteria | string;
+}> = ({ onSortChange, value }) => {
+  // Internal state is used only when the parent does not control the value
+  const [internalSort, setInternalSort] = useState<string>(value ?? '');
+  const selectedSort = value ?? internalSort;
 
   // Function to handle sort option selection
   const handleSortChange = (sortType: SortCriteria) => {
-    // Update the selected sorting option
-    setSelectedSort(sortType);
+    setInternalSort(sortType);
     // Notify the parent component about the selected sorting option
     onSortChange(sortType);
   };

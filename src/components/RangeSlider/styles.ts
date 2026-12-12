@@ -9,6 +9,7 @@ export const styles = StyleSheet.create({
     // backgroundColor: 'red',
   },
   track: {
+    flex: 1,
     backgroundColor: 'grey',
     borderRadius: 2, // Adjust as needed
   },

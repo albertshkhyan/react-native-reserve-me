@@ -8,12 +8,14 @@ import MapButton from './MapButton';
 interface SearchHeaderProps {
   onBackPress: () => void;
   onFilterPress: () => void;
+  onMapPress?: () => void;
   onSearchChange: (text: string) => void;
   searchValue: string;
 }
 
 const SearchHeader: React.FC<SearchHeaderProps> = ({
   onFilterPress,
+  onMapPress,
   onSearchChange,
   searchValue,
 }) => {
@@ -31,7 +33,7 @@ const SearchHeader: React.FC<SearchHeaderProps> = ({
         <FilterButton onPress={onFilterPress} />
       </FlexItem>
       <FlexItem flex={1}>
-        <MapButton onPress={onFilterPress} />
+        <MapButton onPress={onMapPress} disabled={!onMapPress} />
       </FlexItem>
     </Flex>
   );

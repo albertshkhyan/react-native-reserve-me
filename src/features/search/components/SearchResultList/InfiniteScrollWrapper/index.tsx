@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import { FlatList, View } from 'react-native';
 import { useInfinityLoading } from '@hooks/useInfinityLoading';
@@ -20,18 +20,13 @@ const InfiniteScrollWrapper: React.FC<InfiniteScrollWrapperProps> = ({
 
   const [trigger] = useLazyGetRestaurantsQuery();
 
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await makeRequest({ page: 1 });
-    setRefreshing(false);
-  }, [searchQuery]);
-
   const {
     data: restaurants,
     requestNextPage,
     makeRequest,
     isLoading,
     isNextPageLoading,
+    hasLoaded,
   } = useInfinityLoading({
     requestFunction: ({ page, limit }) => {
       return trigger({ page, limit, key: searchQuery }).unwrap();
@@ -39,42 +34,52 @@ const InfiniteScrollWrapper: React.FC<InfiniteScrollWrapperProps> = ({
     makeRequestOnMount: false,
   });
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await makeRequest({ page: 1 });
+    setRefreshing(false);
+  };
+
   useEffect(() => {
-    // TODO: have issue when changed query from above occurs multiple request (requestFunction)
+    // A new query supersedes any request still in flight.
     makeRequest({ page: 1 });
   }, [searchQuery]);
 
-  // console.log('Restaurants:', restaurants);
+  const hasResults = restaurants.length > 0;
+
+  const renderEmpty = () =>
+    isLoading || !hasLoaded ? (
+      refreshing ? null : (
+        <LoadingIndicator isLoading />
+      )
+    ) : (
+      <NoResultsFound />
+    );
 
   return (
-    <View style={{ flex: 1 }}>
-      {restaurants?.length > 0 ? (
-        <FlatList
-          data={restaurants}
-          renderItem={({ item }) => {
-            // console.log('Rendering item:', item);
-            return <RestaurantCard restaurant={item} />;
-          }}
-          keyExtractor={item => {
-            // console.log('Key extracting for item:', item);
-            return item && item.id ? item.id.toString() : '';
-          }}
-          onMomentumScrollEnd={() => {
-            console.log('Momentum scroll end');
-            requestNextPage();
-          }}
-          ListFooterComponent={
-            <LoadingIndicator isLoading={isNextPageLoading || isLoading} />
-          }
-          refreshControl={
-            <PullToRefresh refreshing={refreshing} onRefresh={handleRefresh} />
-          }
-          style={styles.scrollViewList}
-          contentContainerStyle={styles.contentContainerStyle}
-        />
-      ) : (
-        <NoResultsFound />
-      )}
+    <View style={styles.root}>
+      <FlatList
+        data={restaurants}
+        renderItem={({ item }) => <RestaurantCard restaurant={item} />}
+        keyExtractor={item => (item && item.id ? item.id.toString() : '')}
+        onEndReached={() => {
+          requestNextPage();
+        }}
+        onEndReachedThreshold={0.5}
+        ListEmptyComponent={renderEmpty}
+        ListFooterComponent={
+          <LoadingIndicator
+            isLoading={
+              isNextPageLoading || (hasResults && isLoading && !refreshing)
+            }
+          />
+        }
+        refreshControl={
+          <PullToRefresh refreshing={refreshing} onRefresh={handleRefresh} />
+        }
+        style={styles.scrollViewList}
+        contentContainerStyle={styles.contentContainerStyle}
+      />
     </View>
   );
 };

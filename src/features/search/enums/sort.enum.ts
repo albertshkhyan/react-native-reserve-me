@@ -1,6 +1,6 @@
 export enum SortCriteria {
   Newest = 'Newest',
   Oldest = 'Oldest',
-  Distance = 'Oldest',
+  Distance = 'Distance',
   Rating = 'Rating',
 }

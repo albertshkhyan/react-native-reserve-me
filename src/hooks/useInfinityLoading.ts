@@ -24,37 +24,52 @@ export const useInfinityLoading = <T>({
   const [limit, setLimit] = useState(initialLimit);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isNextPageLoading, setIsNextPageLoading] = useState<boolean>(false);
+  const [hasLoaded, setHasLoaded] = useState<boolean>(false);
   const [data, setData] = useState<T[]>([]);
 
+  // Always call the latest requestFunction (it may close over props such as the search query).
+  const requestFunctionRef = useRef(requestFunction);
+  requestFunctionRef.current = requestFunction;
+
+  // Each request gets an id; a response is applied only if no newer request started since.
+  const latestRequestId = useRef(0);
   const isRequestInProgress = useRef(false);
 
+  // A fresh (page 1 / reload) request always runs and supersedes any in-flight request.
   const makeRequest = async (pagination?: IPagination) => {
-    if (isRequestInProgress.current) {
-      return;
-    }
-
+    const requestId = ++latestRequestId.current;
     isRequestInProgress.current = true;
 
     setIsLoading(true);
+    setIsNextPageLoading(false);
 
     const currentRequestPage = pagination?.page || page;
     const currentRequestLimit = pagination?.limit || limit;
 
     try {
-      const currentResponse = await requestFunction({
+      const currentResponse = await requestFunctionRef.current({
         page: currentRequestPage,
         limit: currentRequestLimit,
       });
+
+      if (requestId !== latestRequestId.current) {
+        return;
+      }
 
       setData(currentResponse.data);
       setTotal(currentResponse.total);
       setPage(currentRequestPage);
       setLimit(currentRequestLimit);
     } catch (e) {
-      console.log('infinity loading error', e);
+      if (requestId === latestRequestId.current) {
+        console.log('infinity loading error', e);
+      }
     } finally {
-      setIsLoading(false);
-      isRequestInProgress.current = false;
+      if (requestId === latestRequestId.current) {
+        setIsLoading(false);
+        setHasLoaded(true);
+        isRequestInProgress.current = false;
+      }
     }
   };
 
@@ -63,35 +78,44 @@ export const useInfinityLoading = <T>({
       return;
     }
 
-    if (total && page * limit < total) {
-      const newPage = page + 1;
+    if (!total || page * limit >= total) {
+      return;
+    }
 
-      isRequestInProgress.current = true;
+    const newPage = page + 1;
+    const requestId = ++latestRequestId.current;
+    isRequestInProgress.current = true;
 
-      setIsNextPageLoading(true);
+    setIsNextPageLoading(true);
 
-      const { data: newData, total: newTotal } = await requestFunction({
-        page: newPage,
-        limit,
-      });
+    try {
+      const { data: newData, total: newTotal } =
+        await requestFunctionRef.current({
+          page: newPage,
+          limit,
+        });
 
-      setIsNextPageLoading(false);
+      if (requestId !== latestRequestId.current) {
+        return;
+      }
+
       setPage(newPage);
       setTotal(newTotal);
       setData(prevState => [...prevState, ...newData]);
-
-      isRequestInProgress.current = false;
-    } else {
-      console.log('No more data');
+    } catch (e) {
+      if (requestId === latestRequestId.current) {
+        console.log('infinity loading next page error', e);
+      }
+    } finally {
+      if (requestId === latestRequestId.current) {
+        setIsNextPageLoading(false);
+        isRequestInProgress.current = false;
+      }
     }
   };
 
   useEffect(() => {
-    // console.debug('infinity loading mounted');
-
     if (makeRequestOnMount) {
-      // console.debug('making initial request');
-      console.log('99999999999999999999999999999999999999999999999999999999');
       makeRequest();
     }
   }, []);
@@ -102,6 +126,7 @@ export const useInfinityLoading = <T>({
     total,
     isLoading,
     isNextPageLoading,
+    hasLoaded,
     requestNextPage,
     makeRequest,
     setLimit,

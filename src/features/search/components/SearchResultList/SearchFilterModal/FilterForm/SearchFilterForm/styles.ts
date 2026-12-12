@@ -54,6 +54,11 @@ export const styles = StyleSheet.create({
     marginBottom: normalizeVertical(54),
     width: '100%',
   },
+  errorText: {
+    color: theme.palette.common.error,
+    textAlign: 'center',
+    marginBottom: normalizeVertical(8),
+  },
   resetFilterButton: {
     paddingTop: normalizeVertical(16),
     alignSelf: 'center',

@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Pressable,
@@ -29,6 +29,7 @@ import SelectorSort from '../../../../../components/SearchResultList/SearchFilte
 import { searchFilterSchema } from '../../../../../helpers/search-filter.helper';
 import theme from '@app/theme';
 import Box from '@ui/Box';
+import { SortCriteria } from '../../../../../enums/sort.enum';
 
 interface IEventSearchFilterProps {
   onFilter: (filter: ISearchFilterFormValues) => void;
@@ -47,7 +48,7 @@ const setValueConfig: SetValueConfig = {
   shouldTouch: true,
 };
 
-const defaultValues: Partial<ISearchFilterFormValues> = {
+const defaultValues: ISearchFilterFormValues = {
   city: { name: '', latitude: 0, longitude: 0 },
   cuisines: [],
   distance: { min: MIN_DISTANCE, max: MAX_DISTANCE },
@@ -63,7 +64,7 @@ const SearchFilterForm = ({
   const [getPlaceInfo] = useLazyGetPlaceInfoQuery();
 
   const {
-    formState: { isSubmitting },
+    formState: { isSubmitting, errors },
     handleSubmit,
     setValue,
     reset,
@@ -73,12 +74,21 @@ const SearchFilterForm = ({
     mode: 'onChange',
     defaultValues,
   });
+  // Bumped on reset so the uncontrolled distance slider remounts with the defaults
+  const [resetKey, setResetKey] = useState(0);
   const address = useTypedSelector(state => state.auth.user.address);
 
   const { predictions, setSearchQuery, searchQuery } = usePredictions({
     types: '(cities)',
     initialSearchQuery: address,
   });
+
+  const firstErrorMessage =
+    errors.city?.name?.message ||
+    errors.cuisines?.message ||
+    errors.distance?.min?.message ||
+    errors.distance?.max?.message ||
+    errors.sortBy?.message;
 
   const cityLabelRenderer = ({ name }: { name: string }) => <Text>{name}</Text>;
 
@@ -104,12 +114,8 @@ const SearchFilterForm = ({
   };
 
   const handleResetPress = () => {
-    reset({
-      city: { name: '', latitude: 0, longitude: 0 },
-      cuisines: [],
-      distance: { min: MIN_DISTANCE, max: MAX_DISTANCE },
-      sortBy: 'Newest',
-    });
+    reset(defaultValues);
+    setResetKey(key => key + 1);
     onResetFilter();
   };
 
@@ -186,11 +192,12 @@ const SearchFilterForm = ({
             <View style={styles.sliderAndMiles}>
               <View style={styles.sliderContent}>
                 <SelectorDistance
+                  key={resetKey}
                   onDistanceChange={distanceRange => {
-                    console.log('distanceRange', distanceRange);
+                    setValue('distance', distanceRange, setValueConfig);
                   }}
-                  initialMinDistance={50}
-                  initialMaxDistance={MAX_DISTANCE}
+                  initialMinDistance={watch('distance.min')}
+                  initialMaxDistance={watch('distance.max')}
                   minimumDistance={MIN_DISTANCE}
                   maximumDistance={MAX_DISTANCE}
                 />
@@ -200,10 +207,17 @@ const SearchFilterForm = ({
 
           <View style={styles.actions}>
             <SelectorSort
+              value={watch('sortBy')}
               onSortChange={sortType => {
-                console.log('sortType', sortType);
+                if (sortType === SortCriteria.Oldest) {
+                  return; // not a supported filter sort option
+                }
+                setValue('sortBy', sortType, setValueConfig);
               }}
             />
+            {firstErrorMessage ? (
+              <Text style={styles.errorText}>{firstErrorMessage}</Text>
+            ) : null}
             <Button
               title="Search"
               variant="contained"
