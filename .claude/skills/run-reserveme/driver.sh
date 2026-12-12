@@ -174,7 +174,7 @@ manifest["persist:auth"] = json.dumps(state)
 manifest.pop("persist:session", None)
 if os.environ.get("FRESH") == "1":
     # Also drop the admin mock data, floor plans and intro flags.
-    for k in [k for k in manifest if k.startswith(("rm.mock.", "rm.layout.", "rm.intro."))]:
+    for k in [k for k in manifest if k.startswith(("rm.mock.", "rm.layout.", "rm.layout-draft.", "rm.bookings.", "rm.intro."))]:
         manifest.pop(k)
 json.dump(manifest, open(path, "w"))
 PY

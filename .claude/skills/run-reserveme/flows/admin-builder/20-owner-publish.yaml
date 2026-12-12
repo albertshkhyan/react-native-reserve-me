@@ -1,0 +1,50 @@
+appId: org.reactjs.native.example.reserveme
+---
+# Continues from the demo segments: the new owner's floor plan is saved.
+- runFlow:
+    when:
+      visible:
+        id: builder-back
+    commands:
+      - tapOn:
+          id: builder-back
+- extendedWaitUntil:
+    visible:
+      id: overview
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: b1-overview-draft
+- tapOn:
+    id: overview-open-settings
+- extendedWaitUntil:
+    visible:
+      id: settings-address
+    timeout: 5000
+- waitForAnimationToEnd
+- tapOn:
+    id: settings-address
+- inputText: "1 Harbour Road"
+- tapOn: "Details"
+- scrollUntilVisible:
+    element:
+      id: settings-save
+- tapOn:
+    id: settings-save
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: publish
+    direction: UP
+- tapOn:
+    id: publish
+- extendedWaitUntil:
+    visible:
+      id: status-published
+    timeout: 5000
+- takeScreenshot: b2-published
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible:
+      id: overview
+    timeout: 5000

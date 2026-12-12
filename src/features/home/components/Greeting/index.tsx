@@ -7,7 +7,8 @@ import Avatar from '@components/Avatar';
 
 interface IGreetingProps {
   username: string;
-  avatarUri: string;
+  /** Without a photo, the guest's initial is shown. */
+  avatarUri?: string;
 }
 
 const Greeting = ({ username, avatarUri }: IGreetingProps) => {
@@ -19,12 +20,19 @@ const Greeting = ({ username, avatarUri }: IGreetingProps) => {
         direction="row"
         align="center">
         <FlexItem>
-          <Text style={styles.greetingText}>Hello, {username}!</Text>
+          <Text style={styles.greetingText} testID="greeting">
+            Hello, {username}!
+          </Text>
           <Text style={styles.subText}>Let's find a table for you</Text>
         </FlexItem>
         <FlexItem>
-          {/*<Image source={{ uri: avatarUri }} style={styles.avatar} />*/}
-          <Avatar source={{ uri: avatarUri }} />
+          {avatarUri ? (
+            <Avatar source={{ uri: avatarUri }} />
+          ) : (
+            <View style={styles.initials} accessible={false}>
+              <Text style={styles.initialsText}>{username.slice(0, 1).toUpperCase()}</Text>
+            </View>
+          )}
         </FlexItem>
       </Flex>
     </View>

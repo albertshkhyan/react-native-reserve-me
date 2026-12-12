@@ -1,0 +1,73 @@
+appId: org.reactjs.native.example.reserveme
+---
+# A second guest wants the same time. The only table for two is taken from
+# 19:00 to 20:45 (90 min + 15 min turnaround), so 19:00 is refused and only
+# non-overlapping times are offered. 21:00 on the same table then works.
+- runFlow:
+    when:
+      visible:
+        id: dev-login-toggle
+    commands:
+      - tapOn:
+          id: dev-login-toggle
+      - tapOn:
+          id: dev-login-guest2@test.com
+- extendedWaitUntil:
+    visible: "Search, tab.*"
+    timeout: 8000
+- tapOn: "Search, tab.*"
+- tapOn: "Search for restaurants"
+- eraseText: 20
+- inputText: "Harbour"
+- extendedWaitUntil:
+    visible: "Fully booked at this time"
+    timeout: 8000
+- assertNotVisible: "Book Harbour Kitchen at 19:00"
+- assertVisible:
+    id: "alt-.*-2100"
+- assertNotVisible:
+    id: "alt-.*-1730"
+- assertNotVisible:
+    id: "alt-.*-1800"
+- assertNotVisible:
+    id: "alt-.*-2030"
+- takeScreenshot: d1-second-guest-refused
+- tapOn:
+    id: "alt-.*-2100"
+- extendedWaitUntil:
+    visible:
+      id: hold-table
+    timeout: 10000
+- tapOn:
+    id: view-list
+- assertVisible:
+    id: selected-table
+    text: "Table 3"
+- tapOn:
+    id: hold-table
+- extendedWaitUntil:
+    visible:
+      id: hold-countdown
+    timeout: 5000
+- tapOn:
+    id: view-list
+- takeScreenshot: d2-second-guest-held-2100
+- tapOn:
+    id: confirm-booking
+- extendedWaitUntil:
+    visible:
+      id: booking-confirmed
+    timeout: 5000
+- takeScreenshot: d3-second-guest-confirmed
+- tapOn:
+    id: go-my-bookings
+- extendedWaitUntil:
+    visible:
+      id: guest-sign-out
+    timeout: 5000
+- tapOn:
+    id: guest-sign-out
+- extendedWaitUntil:
+    visible:
+      id: dev-login-toggle
+    timeout: 8000

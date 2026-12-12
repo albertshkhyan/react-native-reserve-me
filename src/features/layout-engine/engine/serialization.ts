@@ -1,15 +1,52 @@
 import { findAsset } from '../assets/registry';
+import { defaultMinParty } from './tables';
 import { LAYOUT_SCHEMA_VERSION, LayoutDocument } from './types';
 
 export type ParseResult =
-  | { ok: true; doc: LayoutDocument; migratedFrom?: number }
+  | {
+      ok: true;
+      doc: LayoutDocument;
+      migratedFrom?: number;
+      /** Objects kept as they are but not drawn: their asset is unknown to this app version. */
+      missingAssets: string[];
+    }
   | { ok: false; error: string };
 
 /**
  * Migrations from version N to N + 1. Add an entry here whenever
  * LAYOUT_SCHEMA_VERSION goes up; old saved layouts are upgraded on load.
  */
-const migrations: Record<number, (doc: any) => any> = {};
+export const migrations: Record<number, (doc: any) => any> = {
+  // v1 → v2: table booking attributes, room kinds, combinations. v1 had no way
+  // to set a minimum party (it was always 1), so it takes the new default.
+  1: doc => ({
+    ...doc,
+    combinations: Array.isArray(doc.combinations) ? doc.combinations : [],
+    floors: (doc.floors ?? []).map((f: any) => ({
+      ...f,
+      kind: f?.kind ?? 'indoor',
+      objects: (f?.objects ?? []).map((o: any) =>
+        o?.table
+          ? {
+              ...o,
+              table: {
+                category: 'standard',
+                vip: false,
+                accessible: false,
+                availability: 'available',
+                ...o.table,
+                minParty: defaultMinParty(o.table.chairCount ?? 1),
+              },
+            }
+          : o,
+      ),
+    })),
+  }),
+};
+
+/** Ids of objects whose asset this app version does not know. */
+export const missingAssetIds = (doc: LayoutDocument) =>
+  doc.floors.flatMap(f => f.objects.filter(o => !findAsset(o.assetId)).map(o => o.id));
 
 export const serializeLayout = (doc: LayoutDocument) => JSON.stringify(doc);
 
@@ -25,6 +62,9 @@ const validate = (doc: any): string | null => {
   if (!Array.isArray(doc.floors) || doc.floors.length === 0) {
     return 'No floors';
   }
+  if (!Array.isArray(doc.combinations)) {
+    return 'Bad combinations';
+  }
   for (const floor of doc.floors) {
     const r = floor?.room;
     if (!r || !isNum(r.width) || !isNum(r.length) || r.width <= 0 || r.length <= 0) {
@@ -39,6 +79,9 @@ const validate = (doc: any): string | null => {
       }
       if (!isNum(o.position?.x) || !isNum(o.position?.z) || !isNum(o.rotation)) {
         return `Bad transform on ${o.id}`;
+      }
+      if (o.table && (!isNum(o.table.number) || !isNum(o.table.minParty) || !isNum(o.table.maxParty))) {
+        return `Bad table settings on ${o.id}`;
       }
     }
   }
@@ -71,15 +114,10 @@ export const parseLayout = (json: string): ParseResult => {
   if (error) {
     return { ok: false, error };
   }
-  // Drop objects whose asset no longer exists rather than failing the load.
-  doc = {
-    ...doc,
-    floors: doc.floors.map((f: any) => ({
-      ...f,
-      objects: f.objects.filter((o: any) => findAsset(o.assetId)),
-    })),
-  };
+  // Objects whose asset is unknown (e.g. saved by a newer app) are kept
+  // untouched so a later save cannot delete them; the editor skips drawing them.
+  const missingAssets = missingAssetIds(doc);
   return from === LAYOUT_SCHEMA_VERSION
-    ? { ok: true, doc }
-    : { ok: true, doc, migratedFrom: from };
+    ? { ok: true, doc, missingAssets }
+    : { ok: true, doc, migratedFrom: from, missingAssets };
 };

@@ -12,6 +12,7 @@ interface RecommendedPlacesSectionProps {
   onShowMore: () => void;
   variant: PlaceCardVariant;
   title: string;
+  onPlacePress?: (place: IPlace) => void;
 }
 
 const PlaceCardList: FC<RecommendedPlacesSectionProps> = ({
@@ -19,6 +20,7 @@ const PlaceCardList: FC<RecommendedPlacesSectionProps> = ({
   onShowMore,
   variant,
   title,
+  onPlacePress,
 }) => {
   if (!places) {
     return null;
@@ -33,7 +35,12 @@ const PlaceCardList: FC<RecommendedPlacesSectionProps> = ({
             style={
               index !== places.length - 1 ? styles.cardContainer : undefined
             }>
-            <PlaceCard key={place.id} place={place} variant={variant} />
+            <PlaceCard
+              key={place.id}
+              place={place}
+              variant={variant}
+              onPress={onPlacePress && (() => onPlacePress(place))}
+            />
           </View>
         ))}
       </ScrollView>

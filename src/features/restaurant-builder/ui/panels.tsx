@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
 import {
   ASSET_CATEGORIES,
@@ -12,6 +12,13 @@ import {
   maxChairs,
   getFloor,
   layoutStats,
+  TABLE_CATEGORIES,
+  TableAvailability,
+  combinationsWith,
+  FLOOR_KINDS,
+  FloorKind,
+  ROOM_LIMITS,
+  allTables,
 } from '@features/layout-engine';
 import { VALIDITY_COLORS } from '../render/SceneController';
 import { useBuilder } from '../state/builderStore';
@@ -154,6 +161,7 @@ export const AssetTray = () => {
 export const Inspector = () => {
   const interaction = useInteraction();
   const { store } = interaction;
+  const [more, setMore] = React.useState(false);
   const selected = useBuilder(store, s =>
     s.selectedId ? getFloor(s.doc, s.floorId).objects.find(o => o.id === s.selectedId) : undefined,
   );
@@ -166,35 +174,181 @@ export const Inspector = () => {
     <View testID="inspector">
       <View style={styles.inspectorHead}>
         <View style={styles.flex}>
-          <Text style={styles.title}>
-            {t ? `Table ${t.number}` : asset.name}
+          <Text style={styles.title} testID="inspector-title">
+            {t ? (t.name ? `${t.name} · T${t.number}` : `Table ${t.number}`) : asset.name}
           </Text>
           <Text style={styles.sub}>
-            {t ? `${asset.name} · seats ${t.chairCount}` : 'Drag it to move'}
+            {t
+              ? `${asset.name} · seats ${t.chairCount} · ${t.minParty === t.maxParty ? t.maxParty : `${t.minParty}–${t.maxParty}`} guests${
+                  t.availability !== 'available' ? ` · ${AVAILABILITY_LABEL[t.availability]}` : !t.reservable ? ' · not bookable' : ''
+                }`
+              : 'Drag it to move'}
           </Text>
         </View>
+        {t && (
+          <IconButton
+            icon={more ? 'minus' : 'plus'}
+            label={more ? 'Hide booking settings' : 'Booking settings'}
+            onPress={() => setMore(m => !m)}
+            active={more}
+            testID="inspector-more"
+          />
+        )}
         <IconButton icon="check" label="Done" onPress={() => store.set({ selectedId: null })} testID="inspector-done" />
       </View>
-      {t && (
-        <View style={styles.stepperRow}>
-          <Text style={styles.stepperLabel}>Chairs</Text>
-          <View style={styles.stepper}>
-            <IconButton icon="minus" label="Remove a chair" onPress={() => interaction.changeChairs(-1)} testID="chairs-minus" />
-            <Text style={styles.stepperValue} testID="chair-count" accessibilityLabel={`${t.chairCount} chairs`}>
-              {t.chairCount}
-            </Text>
-            <IconButton icon="plus" label="Add a chair" onPress={() => interaction.changeChairs(1)} testID="chairs-plus" />
+      {t && more ? (
+        <TableSettings />
+      ) : (
+        <>
+          {t && (
+            <View style={styles.stepperRow}>
+              <Text style={styles.stepperLabel}>Chairs</Text>
+              <View style={styles.stepper}>
+                <IconButton icon="minus" label="Remove a chair" onPress={() => interaction.changeChairs(-1)} testID="chairs-minus" />
+                <Text style={styles.stepperValue} testID="chair-count" accessibilityLabel={`${t.chairCount} chairs`}>
+                  {t.chairCount}
+                </Text>
+                <IconButton icon="plus" label="Add a chair" onPress={() => interaction.changeChairs(1)} testID="chairs-plus" />
+              </View>
+              <Text style={styles.sub}>max {maxChairs(asset)}</Text>
+            </View>
+          )}
+          <View style={styles.actions}>
+            <IconButton icon="rotateLeft" label="Rotate left 15 degrees" text="Left" showLabel onPress={() => interaction.rotateSelected(1)} testID="rotate-left" />
+            <IconButton icon="rotateRight" label="Rotate right 15 degrees" text="Right" showLabel onPress={() => interaction.rotateSelected(-1)} testID="rotate-right" />
+            <IconButton icon="copy" label="Duplicate" showLabel onPress={() => interaction.duplicateSelected()} testID="duplicate" />
+            <IconButton icon="trash" label="Delete" showLabel onPress={() => interaction.deleteSelected()} testID="delete" />
           </View>
-          <Text style={styles.sub}>max {maxChairs(asset)}</Text>
-        </View>
+        </>
       )}
-      <View style={styles.actions}>
-        <IconButton icon="rotateLeft" label="Rotate left 15 degrees" text="Left" showLabel onPress={() => interaction.rotateSelected(1)} testID="rotate-left" />
-        <IconButton icon="rotateRight" label="Rotate right 15 degrees" text="Right" showLabel onPress={() => interaction.rotateSelected(-1)} testID="rotate-right" />
-        <IconButton icon="copy" label="Duplicate" showLabel onPress={() => interaction.duplicateSelected()} testID="duplicate" />
-        <IconButton icon="trash" label="Delete" showLabel onPress={() => interaction.deleteSelected()} testID="delete" />
-      </View>
     </View>
+  );
+};
+
+const AVAILABILITY_LABEL: Record<TableAvailability, string> = {
+  available: 'Available',
+  unavailable: 'Temporarily unavailable',
+  maintenance: 'Maintenance',
+};
+
+const Toggle = ({ label, value, onChange, testID }: { label: string; value: boolean; onChange: (v: boolean) => void; testID: string }) => (
+  <Pressable
+    onPress={() => onChange(!value)}
+    accessibilityRole="switch"
+    accessibilityState={{ checked: value }}
+    accessibilityLabel={label}
+    testID={testID}
+    style={[styles.toggle, value && styles.toggleOn]}>
+    <View style={[styles.toggleDot, value && styles.toggleDotOn]} />
+    <Text style={[styles.toggleText, value && styles.onAccent]}>{label}</Text>
+  </Pressable>
+);
+
+const Mini = ({ label, value, onMinus, onPlus, testID }: { label: string; value: string; onMinus: () => void; onPlus: () => void; testID: string }) => (
+  <View style={styles.mini}>
+    <Text style={styles.miniLabel}>{label}</Text>
+    <View style={styles.stepper}>
+      <IconButton icon="minus" label={`Decrease ${label}`} onPress={onMinus} testID={`${testID}-minus`} />
+      <Text style={styles.stepperValue} testID={testID} accessibilityLabel={`${label} ${value}`}>
+        {value}
+      </Text>
+      <IconButton icon="plus" label={`Increase ${label}`} onPress={onPlus} testID={`${testID}-plus`} />
+    </View>
+  </View>
+);
+
+const SmallChip = ({ label, active, onPress, testID }: { label: string; active?: boolean; onPress: () => void; testID?: string }) => (
+  <Pressable
+    onPress={onPress}
+    accessibilityRole="radio"
+    accessibilityState={{ checked: !!active }}
+    testID={testID}
+    style={[styles.smallChip, active && styles.smallChipOn]}>
+    <Text style={[styles.smallChipText, active && styles.onAccent]}>{label}</Text>
+  </Pressable>
+);
+
+/** Booking attributes of the selected table. The internal id never changes. */
+const TableSettings = () => {
+  const interaction = useInteraction();
+  const { store } = interaction;
+  const selected = useBuilder(store, s => getFloor(s.doc, s.floorId).objects.find(o => o.id === s.selectedId));
+  const floor = useBuilder(store, s => getFloor(s.doc, s.floorId));
+  const combos = useBuilder(store, s => (s.selectedId ? combinationsWith(s.doc, s.selectedId) : []));
+  const others = useBuilder(store, s =>
+    allTables(s.doc).filter(x => x.floor.id === s.floorId && x.object.id !== s.selectedId),
+  );
+  const [name, setName] = React.useState(selected?.table?.name ?? '');
+  React.useEffect(() => setName(selected?.table?.name ?? ''), [selected?.id, selected?.table?.name]);
+  const t = selected?.table;
+  if (!selected || !t) {
+    return null;
+  }
+  const set = (patch: Parameters<typeof interaction.updateSelectedTable>[0]) => interaction.updateSelectedTable(patch);
+  return (
+    <ScrollView style={styles.settings} contentContainerStyle={styles.settingsBody} keyboardShouldPersistTaps="handled" testID="table-settings">
+      <View style={styles.rowGap}>
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          onEndEditing={() => name !== (t.name ?? '') && set({ name })}
+          placeholder="Name (optional), e.g. Window booth"
+          placeholderTextColor={UI.dim}
+          style={styles.input}
+          maxLength={40}
+          accessibilityLabel="Table name"
+          testID="table-name"
+          returnKeyType="done"
+        />
+      </View>
+      <View style={styles.miniRow}>
+        <Mini label="Number" value={String(t.number)} onMinus={() => set({ number: t.number - 1 })} onPlus={() => set({ number: t.number + 1 })} testID="table-number" />
+        <Mini label="Min guests" value={String(t.minParty)} onMinus={() => set({ minParty: t.minParty - 1 })} onPlus={() => set({ minParty: t.minParty + 1 })} testID="min-party" />
+        <Mini label="Max guests" value={String(t.maxParty)} onMinus={() => set({ maxParty: t.maxParty - 1 })} onPlus={() => set({ maxParty: t.maxParty + 1 })} testID="max-party" />
+      </View>
+      <Text style={styles.note}>
+        {t.minPartyCustom ? 'Minimum set by you.' : 'Minimum follows the chairs (half, rounded up).'} {floor.kind === 'terrace' ? 'Outdoor table (terrace).' : floor.kind === 'vip' ? 'In the VIP room.' : 'Indoor table.'}
+      </Text>
+      <View style={styles.wrapRow}>
+        <Toggle label="Online booking" value={t.reservable} onChange={v => set({ reservable: v })} testID="toggle-reservable" />
+        <Toggle label="VIP" value={t.vip} onChange={v => set({ vip: v })} testID="toggle-vip" />
+        <Toggle label="Step-free access" value={t.accessible} onChange={v => set({ accessible: v })} testID="toggle-accessible" />
+      </View>
+      <Text style={styles.sectionLabel}>Type</Text>
+      <View style={styles.wrapRow}>
+        {TABLE_CATEGORIES.map(c => (
+          <SmallChip key={c.id} label={c.label} active={t.category === c.id} onPress={() => set({ category: c.id })} testID={`category-${c.id}`} />
+        ))}
+      </View>
+      <Text style={styles.sectionLabel}>Availability</Text>
+      <View style={styles.wrapRow}>
+        {(Object.keys(AVAILABILITY_LABEL) as TableAvailability[]).map(a => (
+          <SmallChip key={a} label={AVAILABILITY_LABEL[a]} active={t.availability === a} onPress={() => set({ availability: a })} testID={`availability-${a}`} />
+        ))}
+      </View>
+      <Text style={styles.note}>Unavailable tables leave online booking; existing bookings stay.</Text>
+      <Text style={styles.sectionLabel}>Combine for larger parties</Text>
+      {combos.map(c => (
+        <View key={c.id} style={styles.comboRow}>
+          <Text style={styles.comboText}>
+            {c.name} · {c.minParty}–{c.maxParty} guests
+          </Text>
+          <IconButton icon="trash" label={`Remove combination ${c.name}`} onPress={() => interaction.removeCombination(c.id)} testID={`combo-remove-${c.id}`} />
+        </View>
+      ))}
+      <View style={styles.wrapRow}>
+        {others.length === 0 ? (
+          <Text style={styles.note}>Add another table in this room to combine them.</Text>
+        ) : (
+          others
+            .filter(o => !combos.some(c => c.tableIds.includes(o.object.id)))
+            .slice(0, 10)
+            .map(o => (
+              <SmallChip key={o.object.id} label={`+ T${o.table.number}`} onPress={() => interaction.combineSelectedWith(o.object.id)} testID={`combine-${o.table.number}`} />
+            ))
+        )}
+      </View>
+    </ScrollView>
   );
 };
 
@@ -203,12 +357,34 @@ export const Inspector = () => {
 export const RoomPanel = () => {
   const interaction = useInteraction();
   const room = useBuilder(interaction.store, s => getFloor(s.doc, s.floorId).room);
+  const floor = useBuilder(interaction.store, s => getFloor(s.doc, s.floorId));
+  const floorCount = useBuilder(interaction.store, s => s.doc.floors.length);
+  const [adding, setAdding] = React.useState(false);
+  const step = 0.5;
   return (
-    <View testID="room-panel">
-      <Text style={styles.title}>Room</Text>
+    <ScrollView style={styles.settings} contentContainerStyle={styles.settingsBody} testID="room-panel">
+      <Text style={styles.title}>
+        {floor.name} · {FLOOR_KINDS.find(k => k.id === floor.kind)?.label}
+      </Text>
       <Text style={styles.sub}>
         {room.width} × {room.length} m · walls {room.wallHeight} m
       </Text>
+      <View style={styles.miniRow}>
+        <Mini
+          label="Width"
+          value={`${room.width} m`}
+          onMinus={() => interaction.resizeRoom(Math.max(ROOM_LIMITS.width.min, room.width - step), room.length)}
+          onPlus={() => interaction.resizeRoom(Math.min(ROOM_LIMITS.width.max, room.width + step), room.length)}
+          testID="room-width"
+        />
+        <Mini
+          label="Length"
+          value={`${room.length} m`}
+          onMinus={() => interaction.resizeRoom(room.width, Math.max(ROOM_LIMITS.length.min, room.length - step))}
+          onPlus={() => interaction.resizeRoom(room.width, Math.min(ROOM_LIMITS.length.max, room.length + step))}
+          testID="room-length"
+        />
+      </View>
       <Text style={[styles.stepperLabel, styles.gap14]}>Floor</Text>
       <View style={styles.swatches}>
         {FLOOR_MATERIALS.map(id => {
@@ -231,7 +407,58 @@ export const RoomPanel = () => {
           );
         })}
       </View>
-    </View>
+      <Text style={[styles.stepperLabel, styles.gap14]}>Rooms</Text>
+      {adding ? (
+        <View style={styles.wrapRow}>
+          {FLOOR_KINDS.map(k => (
+            <SmallChip
+              key={k.id}
+              label={`+ ${k.label}`}
+              onPress={() => {
+                setAdding(false);
+                interaction.addRoom({ name: k.label, kind: k.id as FloorKind, width: k.id === 'terrace' ? 12 : 8, length: k.id === 'terrace' ? 8 : 8 });
+              }}
+              testID={`add-room-${k.id}`}
+            />
+          ))}
+          <SmallChip label="Cancel" onPress={() => setAdding(false)} />
+        </View>
+      ) : (
+        <View style={styles.wrapRow}>
+          <SmallChip label="+ Add room or terrace" onPress={() => setAdding(true)} testID="add-room" />
+          {floorCount > 1 && (
+            <SmallChip label="Remove this room" onPress={() => interaction.removeRoom()} testID="remove-room" />
+          )}
+        </View>
+      )}
+    </ScrollView>
+  );
+};
+
+/** Room tabs, shown when the restaurant has more than one room. */
+export const FloorTabs = () => {
+  const interaction = useInteraction();
+  const floors = useBuilder(interaction.store, s => s.doc.floors.map(f => `${f.id}|${f.name}|${f.kind}`).join(','));
+  const current = useBuilder(interaction.store, s => s.floorId);
+  const list = floors.split(',').map(x => {
+    const [id, name, kind] = x.split('|');
+    return { id, name, kind };
+  });
+  if (list.length < 2) {
+    return null;
+  }
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.floorTabs} testID="floor-tabs">
+      {list.map(f => (
+        <SmallChip
+          key={f.id}
+          label={f.kind === 'terrace' ? `${f.name} ☀︎` : f.kind === 'vip' ? `${f.name} ★` : f.name}
+          active={f.id === current}
+          onPress={() => interaction.switchFloor(f.id)}
+          testID={`floor-tab-${f.name}`}
+        />
+      ))}
+    </ScrollView>
   );
 };
 
@@ -387,6 +614,27 @@ export const styles = StyleSheet.create({
     backgroundColor: UI.panel,
   },
   pillText: { color: UI.text, fontFamily: UI.medium, fontSize: 13 },
+  settings: { maxHeight: 340 },
+  settingsBody: { paddingBottom: 6 },
+  rowGap: { marginBottom: 10 },
+  input: { backgroundColor: UI.raised, borderRadius: 14, paddingHorizontal: 14, height: 44, color: UI.text, fontFamily: UI.medium, fontSize: 14 },
+  miniRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  mini: { flex: 1 },
+  miniLabel: { color: UI.dim, fontFamily: UI.font, fontSize: 11, marginBottom: 6 },
+  note: { color: UI.dim, fontFamily: UI.font, fontSize: 11, marginTop: 8 },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  sectionLabel: { color: UI.text, fontFamily: UI.medium, fontSize: 13, marginTop: 14 },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: UI.raised, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
+  toggleOn: { backgroundColor: UI.accent },
+  toggleDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: UI.dim },
+  toggleDotOn: { backgroundColor: '#1D1D1F' },
+  toggleText: { color: UI.text, fontFamily: UI.medium, fontSize: 12 },
+  smallChip: { backgroundColor: UI.raised, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 7 },
+  smallChipOn: { backgroundColor: UI.accent },
+  smallChipText: { color: UI.text, fontFamily: UI.medium, fontSize: 12 },
+  comboRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  comboText: { color: UI.text, fontFamily: UI.font, fontSize: 13 },
+  floorTabs: { gap: 8, paddingTop: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   saveBadge: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   saveText: { color: UI.dim, fontFamily: UI.font, fontSize: 12 },

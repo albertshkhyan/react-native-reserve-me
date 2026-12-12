@@ -1,148 +1,101 @@
-import React, { useEffect, useState } from 'react';
-
-import { useLazyGetHomeDataQuery } from '../../api/home.api';
+import React, { useCallback, useMemo } from 'react';
+import { SafeAreaView, ScrollView, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import Greeting from '../Greeting';
 import SearchBar from '../SearchBar';
 import { styles } from './styles';
 import { Flex, FlexItem } from '@components/FlexBox';
 import PlaceCardList from '../PlaceCardList';
 import { PlaceCardVariant } from '../../constants';
-import {
-  formatDateToReadableString,
-  getYesterdayInISO,
-} from '@utils/date.utils';
 import CuisineSection from '../CuisineSection';
-import {
-  ActivityIndicator,
-  SafeAreaView,
-  ScrollView,
-  TouchableOpacity,
-} from 'react-native';
-import SwipeableModal from '@components/modals/SwipeableModal';
-import Typography from '@ui/Typography';
-import { useNavigation } from '@react-navigation/native';
 import { AppTab, PrivateScreen, PrivateTabs } from '@app/navigation/constants';
+import { ICuisine, IPlace } from '../../types/home-model.types';
+import { useSessionUser } from '@features/session';
+import { changeFeed, guestRepository } from '@features/restaurants';
+import { deviceTimeZone, zonedNow } from '@features/booking';
+import { dateLabel, GuestError, GuestLoading, useBookingQuery } from '@features/guest-booking';
+import { useResource } from '@hooks/useResource';
 
-const isoDateString = getYesterdayInISO();
-
+/**
+ * Guest home: restaurants that take bookings, and their cuisines, from the
+ * same repository the owner publishes to. No ratings, distances or
+ * popularity are shown because none are recorded.
+ */
 const Overview = () => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
+  const user = useSessionUser();
+  const { query } = useBookingQuery();
+  const subscribe = useCallback(
+    (onChange: () => void) => changeFeed.subscribe(e => e.kind === 'restaurant' && onChange()),
+    [],
+  );
+  const res = useResource(() => guestRepository.listPublished(), [], subscribe);
 
-  // fetchMock.get('/home', mockHomeDataResponse);
-  const [trigger, { data, isLoading }] = useLazyGetHomeDataQuery();
+  const places = useMemo<IPlace[]>(
+    () => (res.data ?? []).map(r => ({ id: r.id, name: r.name, type: r.cuisine })),
+    [res.data],
+  );
+  const cuisines = useMemo<ICuisine[]>(
+    () =>
+      [...new Set((res.data ?? []).map(r => r.cuisine).filter(Boolean))]
+        .sort()
+        .map(name => ({ id: name, name })),
+    [res.data],
+  );
 
-  useEffect(() => {
-    trigger();
-
-    // const fetchData = async () => {
-    //   try {
-    //
-    //     const response = await fetch('/home');
-    //     const data = await response.json();
-    //     console.log('dsaf2323 data', data); // Do something with the fetched data
-    //   } catch (e) {
-    //     console.log('dsaf2323 error', e);
-    //   }
-    // };
-    //
-    // fetchData();
-  }, []);
-
-  const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
-
-  const handleShowMorePlaces = () => {
-    // Handle press action for location icon
-    // This could open a location picker or search interface
-    // navigation.navigate(PrivateScreen.SEARCH);
-
+  const openSearch = (text?: string) =>
     navigation.navigate(PrivateTabs, {
       screen: AppTab.SEARCH,
-      params: { screen: PrivateScreen.SEARCH },
+      params: { screen: PrivateScreen.SEARCH, params: text === undefined ? undefined : { text } },
     });
-  };
 
-  const handleFilterConfirm = () => {
-    setIsFilterModalVisible(false);
-    // TODO: Implement your search logic here
-  };
-
-  if (isLoading) {
-    return <ActivityIndicator size="large" color="#0000ff" />;
-  }
+  const today = zonedNow(new Date(), deviceTimeZone()).date;
 
   return (
-    <SafeAreaView style={{ flex: 1 }}>
+    <SafeAreaView style={styles.root}>
       <Flex direction="column" gap={10}>
-        <Greeting
-          avatarUri="https://archive.smashing.media/assets/344dbf88-fdf9-42bb-adb4-46f01eedd629/4af3e5d8-3352-49bd-9570-de2aef8972b9/eric-bailey-profile.jpg"
-          username="JohnDoe"
-        />
+        <Greeting username={user?.displayName ?? 'there'} />
 
         <FlexItem style={styles.searchBarContainer}>
           <SearchBar
-            numberOfGuests={2} // Example prop values
-            bookingDate={
-              formatDateToReadableString(isoDateString).split(',')[0]
-            }
-            bookingTime={formatDateToReadableString(isoDateString)
-              .split(',')[1]
-              .trim()}
-            location="Example Location"
-            onSearch={() => {
-              console.log('Search Action');
-              setIsFilterModalVisible(true);
-            }}
+            numberOfGuests={query.partySize}
+            bookingDate={dateLabel(query.date, today)}
+            bookingTime={query.start}
+            location="All"
+            onSearch={() => openSearch()}
           />
         </FlexItem>
       </Flex>
 
-      <ScrollView
-        style={{ flexGrow: 1, paddingLeft: 20 }}
-        contentContainerStyle={styles.scrollViewContent}>
-        <Flex direction="column" gap={30}>
-          <PlaceCardList
-            title={'Recommended places'}
-            variant={PlaceCardVariant.Recommended}
-            places={data?.recommendedPlaces}
-            onShowMore={handleShowMorePlaces}
-          />
-
-          <CuisineSection
-            onShowMore={handleShowMorePlaces}
-            cuisines={data?.cuisines}
-          />
-
-          <PlaceCardList
-            title={'Most popular'}
-            variant={PlaceCardVariant.MostPopular}
-            places={data?.popularPlaces}
-            onShowMore={handleShowMorePlaces}
-          />
-        </Flex>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollViewContent}>
+        {res.status === 'loading' && <GuestLoading label="Loading restaurants…" />}
+        {res.status === 'error' && (
+          <View style={styles.pad}>
+            <GuestError message={res.error ?? 'Could not load restaurants'} onRetry={res.reload} testID="home-error" />
+          </View>
+        )}
+        {res.status === 'ready' && places.length === 0 && (
+          <Text style={styles.empty} testID="home-empty">
+            No restaurants are taking bookings yet.
+          </Text>
+        )}
+        {places.length > 0 && (
+          <Flex direction="column" gap={30}>
+            <PlaceCardList
+              title="Book a table"
+              variant={PlaceCardVariant.Recommended}
+              places={places}
+              onShowMore={() => openSearch()}
+              onPlacePress={p => navigation.navigate(PrivateScreen.RESTAURANT, { restaurantId: p.id })}
+            />
+            <CuisineSection
+              cuisines={cuisines}
+              onShowMore={() => openSearch()}
+              onCuisinePress={c => openSearch(c.name)}
+            />
+          </Flex>
+        )}
       </ScrollView>
-
-      <SwipeableModal
-        visible={isFilterModalVisible}
-        onClose={() => setIsFilterModalVisible(false)}>
-        <Typography>
-          Lorem ipsum dolor sit amet, consectetur adipisicing elit. Accusamus
-          accusantium aliquam aliquid aperiam at atque consequatur cumque dicta
-          dignissimos doloribus excepturi hic ipsum mollitia obcaecati
-          perspiciatis placeat provident quas quidem, quisquam sequi, suscipit
-          unde vitae! Architecto aut doloribus, fuga illum iste iure nulla
-          officia ullam! Architecto consectetur culpa dicta doloremque doloribus
-          maxime minima molestiae numquam odio, odit quaerat quas, rerum sunt,
-          temporibus vero? Aut, fugit illo? Aliquid commodi facilis ipsam itaque
-          iusto nostrum placeat saepe, sunt. Accusamus consequuntur eligendi, et
-          excepturi itaque laboriosam magni minus, natus necessitatibus officia
-          sed tenetur ullam unde vero voluptatum? Accusamus est fuga mollitia
-          tempora voluptatum?
-        </Typography>
-
-        <TouchableOpacity onPress={handleFilterConfirm}>
-          <Typography>Confirm Filters</Typography>
-        </TouchableOpacity>
-      </SwipeableModal>
     </SafeAreaView>
   );
 };

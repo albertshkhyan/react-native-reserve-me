@@ -61,4 +61,71 @@ describe('builder store', () => {
     expect(store.getState().saveError).toBe('disk full');
     expect(layoutStats(store.getState().doc).tables).toBe(1);
   });
+
+  it('keeps a device draft while a save fails and clears it once a save succeeds', async () => {
+    const drafts: (LayoutDocument | null)[] = [];
+    let fail = true;
+    const store = createBuilderStore(
+      createLayout('r1'),
+      async () => {
+        if (fail) {
+          throw new Error('offline');
+        }
+      },
+      {
+        autosaveMs: 1000,
+        backup: {
+          write: async d => {
+            drafts.push(d);
+          },
+          clear: async () => {
+            drafts.push(null);
+          },
+        },
+      },
+    );
+    store.commit(withTable(store.getState().doc));
+    jest.advanceTimersByTime(300);
+    expect(drafts).toHaveLength(1);
+    expect(layoutStats(drafts[0]!).tables).toBe(1);
+    await store.saveNow();
+    expect(store.getState().save).toBe('error');
+    expect(store.isClean()).toBe(false);
+    expect(drafts[drafts.length - 1]).not.toBeNull();
+    fail = false;
+    await store.saveNow();
+    await Promise.resolve();
+    expect(store.getState().save).toBe('saved');
+    expect(store.isClean()).toBe(true);
+    expect(drafts[drafts.length - 1]).toBeNull();
+  });
+
+  it('opens a restored draft as unsaved and saves it', async () => {
+    const saved = createLayout('r1');
+    const draft = withTable(saved);
+    const persisted: LayoutDocument[] = [];
+    const store = createBuilderStore(draft, async d => {
+      persisted.push(d);
+    }, { saved });
+    expect(store.getState().save).toBe('unsaved');
+    expect(store.isClean()).toBe(false);
+    await store.saveNow();
+    expect(persisted).toEqual([draft]);
+    expect(store.isClean()).toBe(true);
+  });
+
+  it('writes the draft on dispose when edits are unsaved', () => {
+    const writes: LayoutDocument[] = [];
+    const store = createBuilderStore(createLayout('r1'), () => new Promise(() => {}), {
+      backup: {
+        write: async d => {
+          writes.push(d);
+        },
+        clear: async () => {},
+      },
+    });
+    store.commit(withTable(store.getState().doc));
+    store.dispose();
+    expect(writes).toHaveLength(1);
+  });
 });

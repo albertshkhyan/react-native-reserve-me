@@ -8,12 +8,15 @@ import MapButton from './MapButton';
 interface SearchHeaderProps {
   onBackPress: () => void;
   onFilterPress: () => void;
+  /** No map button when absent (restaurants have no coordinates yet). */
+  onMapPress?: () => void;
   onSearchChange: (text: string) => void;
   searchValue: string;
 }
 
 const SearchHeader: React.FC<SearchHeaderProps> = ({
   onFilterPress,
+  onMapPress,
   onSearchChange,
   searchValue,
 }) => {
@@ -30,9 +33,11 @@ const SearchHeader: React.FC<SearchHeaderProps> = ({
       <FlexItem flex={1}>
         <FilterButton onPress={onFilterPress} />
       </FlexItem>
-      <FlexItem flex={1}>
-        <MapButton onPress={onFilterPress} />
-      </FlexItem>
+      {onMapPress && (
+        <FlexItem flex={1}>
+          <MapButton onPress={onMapPress} />
+        </FlexItem>
+      )}
     </Flex>
   );
 };

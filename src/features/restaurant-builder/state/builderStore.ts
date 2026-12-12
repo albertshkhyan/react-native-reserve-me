@@ -46,16 +46,34 @@ export interface BuilderStore {
   set(patch: Partial<BuilderState>): void;
   undo(): void;
   redo(): void;
-  /** Persists now; resolves when the save finished. */
+  /** Persists now; resolves when the save finished (check `save` for the result). */
   saveNow(): Promise<void>;
+  /** True when every edit has been saved. */
+  isClean(): boolean;
   dispose(): void;
+}
+
+/** Crash-safe copy of unsaved edits, kept on the device until a save succeeds. */
+export interface DraftBackup {
+  write(doc: LayoutDocument): Promise<void>;
+  clear(): Promise<void>;
+}
+
+export interface BuilderStoreOptions {
+  autosaveMs?: number;
+  /** The last saved document, when `initial` is a restored draft that differs from it. */
+  saved?: LayoutDocument;
+  backup?: DraftBackup;
 }
 
 export const createBuilderStore = (
   initial: LayoutDocument,
   persist: (doc: LayoutDocument) => Promise<void>,
-  autosaveMs = 1200,
+  options: BuilderStoreOptions | number = {},
 ): BuilderStore => {
+  const opts: BuilderStoreOptions = typeof options === 'number' ? { autosaveMs: options } : options;
+  const autosaveMs = opts.autosaveMs ?? 1200;
+  const backup = opts.backup;
   let state: BuilderState = {
     doc: initial,
     floorId: getFloor(initial).id,
@@ -72,8 +90,29 @@ export const createBuilderStore = (
   const listeners = new Set<Listener>();
   const history = new History<LayoutDocument>();
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let savedDoc = initial;
+  let savedDoc = opts.saved ?? initial;
   let saving: Promise<void> | null = null;
+  let backupTimer: ReturnType<typeof setTimeout> | null = null;
+  if (savedDoc !== initial) {
+    state = { ...state, save: 'unsaved' };
+  }
+
+  // Unsaved edits are mirrored to the device so a failed save, a crash or a
+  // forced close never loses them. Cleared only once the server copy matches.
+  const scheduleBackup = () => {
+    if (!backup) {
+      return;
+    }
+    if (backupTimer) {
+      clearTimeout(backupTimer);
+    }
+    backupTimer = setTimeout(() => {
+      backupTimer = null;
+      if (state.doc !== savedDoc) {
+        backup.write(state.doc).catch(() => {});
+      }
+    }, 250);
+  };
 
   const emit = () => listeners.forEach(l => l());
 
@@ -107,6 +146,9 @@ export const createBuilderStore = (
       .then(() => {
         savedDoc = doc;
         setState({ save: state.doc === doc ? 'saved' : 'unsaved' });
+        if (state.doc === doc) {
+          backup?.clear().catch(() => {});
+        }
       })
       .catch((e: Error) => setState({ save: 'error', saveError: e.message }))
       .finally(() => {
@@ -135,6 +177,7 @@ export const createBuilderStore = (
       save: doc === savedDoc ? 'saved' : 'unsaved',
     });
     scheduleSave();
+    scheduleBackup();
   };
 
   return {
@@ -164,8 +207,17 @@ export const createBuilderStore = (
       }
     },
     saveNow,
+    isClean: () => state.doc === savedDoc && !saving,
     dispose() {
-      // Flush pending edits so leaving the screen never drops work.
+      // Flush pending edits so leaving the screen never drops work. If the
+      // save fails, the device draft written above is kept for next time.
+      if (backupTimer) {
+        clearTimeout(backupTimer);
+        backupTimer = null;
+      }
+      if (state.doc !== savedDoc) {
+        backup?.write(state.doc).catch(() => {});
+      }
       if (timer || state.doc !== savedDoc) {
         saveNow();
       }

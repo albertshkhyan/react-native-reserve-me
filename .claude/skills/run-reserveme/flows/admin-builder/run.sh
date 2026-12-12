@@ -23,6 +23,10 @@ if [[ "${1:-}" == demo ]]; then
         05-decor-and-floor 06-day-night 07-undo 08-redo-and-guest-preview 09-exit-preview-and-save \
         10-drag-from-tray 11-refused-drop 12-orbit)
 fi
+if [[ "${1:-}" == booking ]]; then
+  # Continues from `demo`: publish, guest books, second guest, owner seats and completes.
+  segs=(20-owner-publish 21-owner-sign-out 22-guest-book 23-guest-sign-out 24-second-guest 25-owner-seat-complete)
+fi
 
 if [[ "${ANDROID:-0}" == 1 ]]; then
   SERIAL=${ANDROID_SERIAL:-emulator-5554}
@@ -36,6 +40,10 @@ for seg in "${segs[@]}"; do
   if [[ "${ANDROID:-0}" == 1 ]]; then
     out=$(maestro --device $SERIAL test --debug-output $OUT/maestro-android --flatten-debug-output "$TMP/$seg.yaml" 2>&1)
   else
+    # Maestro can leave the app in the background after a segment; launching a
+    # running app only brings it forward (state is kept).
+    xcrun simctl launch booted org.reactjs.native.example.reserveme >/dev/null 2>&1
+    sleep 1
     out=$($D flow "$HERE/$seg.yaml" 2>&1)
   fi
   if echo "$out" | grep -qE "FAILED|Parsing Failed"; then

@@ -24,4 +24,17 @@ export const styles = StyleSheet.create({
     borderRadius: normalizeVertical(50),
     backgroundColor: 'red',
   },
+  initials: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#F8C102',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  initialsText: {
+    fontFamily: Fonts.bold,
+    fontSize: 18,
+    color: '#1D1D1F',
+  },
 });

@@ -38,6 +38,15 @@ interface Entry {
   group: THREE.Group;
 }
 
+/** A coloured disc under a table: booking state, selection or a heatmap value. */
+export interface TableMarker {
+  color: string;
+  /** Selected / highlighted: brighter and a little larger. */
+  emphasis?: boolean;
+  /** 0–1 fill strength (heatmaps); default 0.32. */
+  strength?: number;
+}
+
 export interface CameraPose {
   target: Vec2;
   yaw: number;
@@ -92,6 +101,10 @@ export class SceneController {
   private floor: Floor | null = null;
   private timeOfDay: TimeOfDay = 'day';
   private preview = false;
+  private markerRoot = new THREE.Group();
+  private markers = new Map<string, { disc: THREE.Mesh; ring: THREE.Mesh; scale: number; target: number }>();
+  private markerSpec = new Map<string, TableMarker>();
+  private markerGeo = { disc: new THREE.CircleGeometry(1, 48), ring: new THREE.RingGeometry(0.9, 1, 64) };
 
   // Camera rig: `pose` is where the camera is, `goal` where it is heading.
   private pose: CameraPose = { target: { x: 0, z: 0 }, yaw: 0.6, pitch: 0.85, distance: 22 };
@@ -158,7 +171,7 @@ export class SceneController {
     this.sun.castShadow = false;
     this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.bias = -0.0005;
-    this.scene.add(this.hemi, this.sun, this.sun.target, this.roomGroup, this.objectsRoot);
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.roomGroup, this.markerRoot, this.objectsRoot);
 
     this.selectionRing = new THREE.Mesh(
       new THREE.RingGeometry(0.92, 1, 64),
@@ -251,6 +264,101 @@ export class SceneController {
     }
     this.syncLamps();
     this.syncSelection();
+    this.syncMarkers();
+    this.invalidate();
+  }
+
+  /**
+   * Replaces the table markers. Markers for objects not on the current floor
+   * are kept and shown when that floor is.
+   */
+  setMarkers(markers: Map<string, TableMarker>) {
+    this.markerSpec = markers;
+    this.syncMarkers();
+    this.invalidate();
+  }
+
+  private syncMarkers() {
+    const onFloor = new Map((this.floor?.objects ?? []).map(o => [o.id, o]));
+    for (const [id, m] of this.markers) {
+      if (!this.markerSpec.has(id) || !onFloor.has(id)) {
+        this.markerRoot.remove(m.disc, m.ring);
+        this.markers.delete(id);
+      }
+    }
+    for (const [id, spec] of this.markerSpec) {
+      const o = onFloor.get(id);
+      const asset = o ? findAsset(o.assetId) : undefined;
+      if (!o || !asset) {
+        continue;
+      }
+      let m = this.markers.get(id);
+      if (!m) {
+        const disc = new THREE.Mesh(
+          this.markerGeo.disc,
+          new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+        );
+        const ring = new THREE.Mesh(
+          this.markerGeo.ring,
+          new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+        );
+        disc.rotation.x = ring.rotation.x = -Math.PI / 2;
+        disc.position.y = 0.006;
+        ring.position.y = 0.01;
+        this.markerRoot.add(disc, ring);
+        m = { disc, ring, scale: this.reduceMotion ? 1 : 0.6, target: 1 };
+        this.markers.set(id, m);
+      }
+      const r = coverRadius(asset, o);
+      (m.disc.material as THREE.MeshBasicMaterial).color.set(spec.color);
+      (m.disc.material as THREE.MeshBasicMaterial).opacity = spec.strength ?? (spec.emphasis ? 0.5 : 0.32);
+      (m.ring.material as THREE.MeshBasicMaterial).color.set(spec.color);
+      (m.ring.material as THREE.MeshBasicMaterial).opacity = spec.emphasis ? 1 : 0.75;
+      m.target = spec.emphasis ? 1.12 : 1;
+      m.disc.position.x = m.ring.position.x = o.position.x;
+      m.disc.position.z = m.ring.position.z = o.position.z;
+      m.disc.userData.radius = r;
+      this.applyMarkerScale(m);
+    }
+  }
+
+  private applyMarkerScale(m: { disc: THREE.Mesh; ring: THREE.Mesh; scale: number }) {
+    const r = (m.disc.userData.radius as number) ?? 1;
+    m.disc.scale.setScalar(r * m.scale);
+    m.ring.scale.setScalar(r * m.scale);
+  }
+
+  /** Eases markers toward their size; returns true while any is still moving. */
+  private stepMarkers(dt: number) {
+    let moving = false;
+    const k = 1 - Math.exp(-dt * 12);
+    for (const m of this.markers.values()) {
+      if (this.reduceMotion) {
+        m.scale = m.target;
+      } else {
+        m.scale += (m.target - m.scale) * k;
+      }
+      if (Math.abs(m.target - m.scale) > 1e-3) {
+        moving = true;
+      } else {
+        m.scale = m.target;
+      }
+      this.applyMarkerScale(m);
+    }
+    return moving;
+  }
+
+  /** Moves the camera to look at one object, closer in. */
+  focusOn(objectId: string, distance = 9) {
+    const o = this.floor?.objects.find(x => x.id === objectId);
+    if (!o) {
+      return;
+    }
+    this.goal = {
+      ...this.goal,
+      target: { x: o.position.x, z: o.position.z },
+      distance: Math.min(this.goal.distance, distance),
+    };
     this.invalidate();
   }
 
@@ -625,7 +733,8 @@ export class SceneController {
     }
     const dt = this.lastTick ? Math.min(0.05, (now - this.lastTick) / 1000) : 1 / 60;
     this.lastTick = now;
-    const moving = this.stepCamera(dt);
+    const camMoving = this.stepCamera(dt);
+    const moving = this.stepMarkers(dt) || camMoving;
     if (moving || this.pendingFrames > 0) {
       this.pendingFrames = moving ? SETTLE_FRAMES : Math.max(0, this.pendingFrames - 1);
       const t0 = Date.now();

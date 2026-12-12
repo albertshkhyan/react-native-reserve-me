@@ -1,0 +1,65 @@
+appId: org.reactjs.native.example.reserveme
+---
+# Guest finds the newly published restaurant and books a table:
+# search -> table plan -> hold -> confirm -> My bookings.
+- runFlow:
+    when:
+      visible:
+        id: dev-login-toggle
+    commands:
+      - tapOn:
+          id: dev-login-toggle
+      - tapOn:
+          id: dev-login-guest@test.com
+- extendedWaitUntil:
+    visible:
+      id: greeting
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      id: "place-.*"
+    timeout: 8000
+- takeScreenshot: c1-home
+- tapOn: "Search, tab.*"
+- tapOn: "Search for restaurants"
+- inputText: "Harbour"
+- extendedWaitUntil:
+    visible: "Book Harbour Kitchen at .*"
+    timeout: 8000
+- takeScreenshot: c2-search
+- tapOn: "Book Harbour Kitchen at .*"
+- extendedWaitUntil:
+    visible:
+      id: hold-table
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: c3-plan-3d
+- tapOn:
+    id: view-list
+- assertVisible:
+    id: selected-table
+- takeScreenshot: c4-plan-list
+- tapOn:
+    id: hold-table
+- extendedWaitUntil:
+    visible:
+      id: hold-countdown
+    timeout: 5000
+- takeScreenshot: c5-held
+- tapOn:
+    id: confirm-booking
+- extendedWaitUntil:
+    visible:
+      id: booking-confirmed
+    timeout: 5000
+- takeScreenshot: c6-confirmed
+- tapOn:
+    id: go-my-bookings
+- extendedWaitUntil:
+    visible:
+      id: my-bookings
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Harbour Kitchen.*"
+    timeout: 5000
+- takeScreenshot: c7-my-bookings

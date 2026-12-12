@@ -5,7 +5,7 @@
  * Rotation is in radians around the vertical axis.
  */
 
-export const LAYOUT_SCHEMA_VERSION = 1;
+export const LAYOUT_SCHEMA_VERSION = 2;
 
 export type Vec2 = { x: number; z: number };
 
@@ -20,13 +20,31 @@ export type MaterialId =
 
 export type TimeOfDay = 'day' | 'night';
 
+export type TableCategory = 'standard' | 'booth' | 'bar' | 'highTop' | 'lounge';
+
+/**
+ * Owner-set availability of a table. `unavailable` is a temporary closure,
+ * `maintenance` a longer one; both take the table out of online booking
+ * without touching existing reservations.
+ */
+export type TableAvailability = 'available' | 'unavailable' | 'maintenance';
+
 export interface TableConfig {
-  /** Shown to staff and guests, e.g. "T3". Stable across edits. */
+  /** Shown to staff and guests, e.g. "T3". Unique in the document; editable. */
   number: number;
+  /** Optional display name, e.g. "Window booth". */
+  name?: string;
   chairCount: number;
   minParty: number;
   maxParty: number;
+  /** True once the owner set the minimum by hand; otherwise it follows the chairs. */
+  minPartyCustom?: boolean;
   reservable: boolean;
+  category: TableCategory;
+  vip: boolean;
+  /** Owner-declared step-free access and space for a wheelchair. Not a certification. */
+  accessible: boolean;
+  availability: TableAvailability;
   zone?: string;
 }
 
@@ -48,9 +66,13 @@ export interface RoomSpec {
   wallMaterial: MaterialId;
 }
 
+/** What kind of space a floor is. Terraces make their tables outdoor tables. */
+export type FloorKind = 'indoor' | 'terrace' | 'vip';
+
 export interface Floor {
   id: string;
   name: string;
+  kind: FloorKind;
   room: RoomSpec;
   objects: PlacedObject[];
 }
@@ -61,10 +83,27 @@ export interface LayoutDocument {
   restaurantId: string;
   floors: Floor[];
   environment: { timeOfDay: TimeOfDay };
+  /** Owner-defined groups of tables that can be booked together. */
+  combinations: TableCombination[];
   /** Next table number to hand out, so numbers stay unique after deletes. */
   nextTableNumber: number;
   updatedAt: string;
 }
+
+export interface TableCombination {
+  id: string;
+  name: string;
+  /** Object ids of the tables, all on one floor. */
+  tableIds: string[];
+  minParty: number;
+  maxParty: number;
+}
+
+/** Room size limits, in meters, shared by the forms, the editor and the repository. */
+export const ROOM_LIMITS = {
+  width: { min: 6, max: 30 },
+  length: { min: 6, max: 40 },
+} as const;
 
 export type PlacementValidity = 'valid' | 'warning' | 'invalid';
 

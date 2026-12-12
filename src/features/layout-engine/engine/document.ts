@@ -1,6 +1,7 @@
 import { getAsset } from '../assets/registry';
 import { clampChairCount } from './chairs';
 import { createId } from './ids';
+import { defaultMinParty, newTableConfig } from './tables';
 import { checkPlacement, roomBounds } from './placement';
 import { GRID_STEP, snapPosition, snapRotation } from './snapping';
 import {
@@ -38,17 +39,19 @@ export const createLayout = (
   floors: [
     {
       id: createId('floor'),
-      name: 'Main floor',
+      name: 'Main room',
+      kind: 'indoor',
       room: { ...DEFAULT_ROOM, ...room },
       objects: [],
     },
   ],
   environment: { timeOfDay: 'day' },
+  combinations: [],
   nextTableNumber: 1,
   updatedAt: new Date().toISOString(),
 });
 
-const touch = (doc: LayoutDocument): LayoutDocument => ({
+export const touch = (doc: LayoutDocument): LayoutDocument => ({
   ...doc,
   updatedAt: new Date().toISOString(),
 });
@@ -63,7 +66,7 @@ export const getObject = (
 ): PlacedObject | undefined =>
   getFloor(doc, floorId).objects.find(o => o.id === objectId);
 
-const updateFloor = (
+export const updateFloor = (
   doc: LayoutDocument,
   floorId: string | undefined,
   update: (floor: Floor) => Floor,
@@ -75,7 +78,7 @@ const updateFloor = (
   });
 };
 
-const updateObject = (
+export const updateObject = (
   doc: LayoutDocument,
   objectId: string,
   update: (o: PlacedObject) => PlacedObject,
@@ -103,13 +106,7 @@ export const makeObject = (
   };
   if (asset.chairs) {
     const chairCount = clampChairCount(asset, asset.chairs.default);
-    object.table = {
-      number: doc.nextTableNumber,
-      chairCount,
-      minParty: 1,
-      maxParty: chairCount,
-      reservable: true,
-    };
+    object.table = newTableConfig(doc.nextTableNumber, chairCount);
   }
   return object;
 };
@@ -185,14 +182,12 @@ export const setChairCount = (
         return o;
       }
       const chairCount = clampChairCount(getAsset(o.assetId), count);
+      const minParty = o.table.minPartyCustom
+        ? Math.min(o.table.minParty, chairCount)
+        : defaultMinParty(chairCount);
       return {
         ...o,
-        table: {
-          ...o.table,
-          chairCount,
-          minParty: Math.min(o.table.minParty, chairCount),
-          maxParty: chairCount,
-        },
+        table: { ...o.table, chairCount, minParty, maxParty: chairCount },
       };
     },
     floorId,
@@ -218,15 +213,20 @@ export const setReservable = (
     floorId,
   );
 
+/** Removes an object; a deleted table also leaves every combination it was in. */
 export const deleteObject = (
   doc: LayoutDocument,
   objectId: string,
   floorId?: string,
-) =>
-  updateFloor(doc, floorId, floor => ({
+) => {
+  const next = updateFloor(doc, floorId, floor => ({
     ...floor,
     objects: floor.objects.filter(o => o.id !== objectId),
   }));
+  return doc.combinations.some(c => c.tableIds.includes(objectId))
+    ? { ...next, combinations: next.combinations.filter(c => !c.tableIds.includes(objectId)) }
+    : next;
+};
 
 export const setFloorMaterial = (
   doc: LayoutDocument,
@@ -301,7 +301,7 @@ export const duplicateObject = (
     ...source,
     id: createId('obj'),
     table: source.table
-      ? { ...source.table, number: doc.nextTableNumber }
+      ? { ...source.table, number: doc.nextTableNumber, name: undefined }
       : undefined,
   };
   if (!copy.table) {

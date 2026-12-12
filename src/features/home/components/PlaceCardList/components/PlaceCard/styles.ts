@@ -21,6 +21,16 @@ export const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: 2, // Assuming the original image has a 2:1 width:height ratio
   },
+  placeholder: {
+    backgroundColor: theme.palette.common.gray[300],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  placeholderText: {
+    fontFamily: 'Roboto-Bold',
+    fontSize: normalizeFont(40),
+    color: theme.palette.common.white,
+  },
   infoContainer: {
     padding: normalizeVertical(10),
   },

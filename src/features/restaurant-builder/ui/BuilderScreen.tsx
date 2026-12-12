@@ -1,18 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, BackHandler, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { layoutRepository, restaurantRepository, Restaurant } from '@features/restaurants';
+import { layoutRepository, reservationRepository, restaurantRepository, Restaurant } from '@features/restaurants';
 import { useSessionUser } from '@features/session';
 import {
   createLayout,
   LayoutDocument,
+  missingAssetIds,
 } from '@features/layout-engine';
 import { BuilderStore, createBuilderStore, useBuilder } from '../state/builderStore';
+import { layoutDrafts } from '../state/drafts';
 import { BuilderInteraction, InteractionContext, Notice } from './interaction';
 import {
   AssetTray,
   FeedbackPill,
+  FloorTabs,
   IconButton,
   Inspector,
   NoticeToast,
@@ -24,7 +27,20 @@ import {
 } from './panels';
 import Viewport from './Viewport';
 
-type Loaded = { restaurant: Restaurant; store: BuilderStore };
+type Loaded = { restaurant: Restaurant; store: BuilderStore; missing: number; restored: boolean };
+
+const askRestore = (savedAt: string) =>
+  new Promise<boolean>(resolve =>
+    Alert.alert(
+      'Restore unsaved changes?',
+      `This floor plan has edits from ${new Date(savedAt).toLocaleString()} that were not saved.`,
+      [
+        { text: 'Discard them', style: 'destructive', onPress: () => resolve(false) },
+        { text: 'Restore', onPress: () => resolve(true) },
+      ],
+      { cancelable: false },
+    ),
+  );
 
 /** Full-screen restaurant builder for one restaurant the user may edit. */
 const BuilderScreen = ({ route }: { route: { params: { restaurantId: string } } }) => {
@@ -43,11 +59,28 @@ const BuilderScreen = ({ route }: { route: { params: { restaurantId: string } } 
           throw new Error('Signed out');
         }
         const restaurant = await restaurantRepository.get(user, restaurantId);
-        const doc: LayoutDocument =
+        const saved: LayoutDocument =
           (await layoutRepository.load(user, restaurantId)) ?? createLayout(restaurantId);
-        store = createBuilderStore(doc, d => layoutRepository.save(user, d));
+        // Edits that never reached a save (crash, failed save, forced close) are offered back.
+        const draft = await layoutDrafts.read(restaurantId);
+        let initial = saved;
+        let restored = false;
+        if (draft && draft.updatedAt > saved.updatedAt) {
+          if (await askRestore(draft.updatedAt)) {
+            initial = draft;
+            restored = true;
+          } else {
+            await layoutDrafts.clear(restaurantId);
+          }
+        } else if (draft) {
+          await layoutDrafts.clear(restaurantId);
+        }
+        store = createBuilderStore(initial, d => layoutRepository.save(user, d), {
+          saved,
+          backup: layoutDrafts.backupFor(restaurantId),
+        });
         if (alive) {
-          setLoaded({ restaurant, store });
+          setLoaded({ restaurant, store, missing: missingAssetIds(initial).length, restored });
         }
       } catch (e: any) {
         if (alive) {
@@ -79,14 +112,70 @@ const BuilderScreen = ({ route }: { route: { params: { restaurantId: string } } 
       </View>
     );
   }
-  return <Builder restaurant={loaded.restaurant} store={loaded.store} />;
+  return <Builder {...loaded} />;
 };
 
-const Builder = ({ restaurant, store }: Loaded) => {
+const Builder = ({ restaurant, store, missing, restored }: Loaded) => {
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
+  const user = useSessionUser();
   const [notice, setNotice] = useState<Notice | null>(null);
-  const interaction = useMemo(() => new BuilderInteraction(store, setNotice), [store]);
+  const interaction = useMemo(
+    () =>
+      new BuilderInteraction(store, setNotice, async tableIds => {
+        const list = user ? await reservationRepository.upcomingFor(user, restaurant.id, tableIds) : [];
+        return { count: list.length, maxParty: Math.max(0, ...list.map(r => r.partySize)) };
+      }),
+    [store, user, restaurant.id],
+  );
+
+  useEffect(() => {
+    if (missing) {
+      interaction.notify(
+        `${missing} ${missing === 1 ? 'item uses' : 'items use'} a newer asset — kept, but not shown`,
+        'warning',
+      );
+    } else if (restored) {
+      interaction.notify('Unsaved changes restored', 'info');
+    }
+  }, [interaction, missing, restored]);
+
+  // Leaving by any route (back button, swipe, account switch) saves first.
+  // If the save fails, the owner chooses; the device draft keeps the edits.
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', (e: any) => {
+        if (store.isClean()) {
+          return;
+        }
+        e.preventDefault();
+        store.saveNow().then(() => {
+          if (store.isClean()) {
+            navigation.dispatch(e.data.action);
+            return;
+          }
+          Alert.alert(
+            'Changes not saved',
+            `${store.getState().saveError ?? 'The save failed.'} Your edits stay on this device and are offered next time.`,
+            [
+              { text: 'Keep editing', style: 'cancel' },
+              { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
+            ],
+          );
+        });
+      }),
+    [navigation, store],
+  );
+
+  // Going to the background flushes the save; the draft already holds the edits.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', next => {
+      if (next !== 'active') {
+        store.saveNow();
+      }
+    });
+    return () => sub.remove();
+  }, [store]);
   const bottomRef = useRef<View>(null);
 
   const mode = useBuilder(store, s => s.mode);
@@ -96,10 +185,7 @@ const Builder = ({ restaurant, store }: Loaded) => {
   const canRedo = useBuilder(store, s => s.canRedo);
   const night = useBuilder(store, s => s.doc.environment.timeOfDay === 'night');
 
-  const leave = async () => {
-    await store.saveNow();
-    navigation.goBack();
-  };
+  const leave = () => navigation.goBack();
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -173,6 +259,7 @@ const Builder = ({ restaurant, store }: Loaded) => {
               <IconButton icon="save" label="Save now" onPress={() => store.saveNow()} testID="save-now" />
             </View>
           )}
+          {!preview && <FloorTabs />}
           <View style={styles.feedback} pointerEvents="none">
             <FeedbackPill />
             <NoticeToast notice={notice} />

@@ -21,6 +21,15 @@ import {
   PlacedObject,
   PlacementCheck,
   Vec2,
+  updateTable,
+  TableConfig,
+  addCombination,
+  removeCombination,
+  resizeRoom,
+  addFloor,
+  renameFloor,
+  removeFloor,
+  FloorKind,
 } from '@features/layout-engine';
 import { SceneController } from '../render/SceneController';
 import { BuilderStore } from '../state/builderStore';
@@ -69,10 +78,17 @@ export class BuilderInteraction {
   remeasure() {
     this.measurers.forEach(m => m());
   }
+  /** Viewer mode (guest booking, live floor): taps pick tables, nothing can be edited. */
+  readOnly = false;
   private drag: DragSession | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(readonly store: BuilderStore, private onNotice: (n: Notice | null) => void) {}
+  constructor(
+    readonly store: BuilderStore,
+    private onNotice: (n: Notice | null) => void,
+    /** Upcoming real bookings on these tables; deleting or shrinking them is refused. */
+    private upcomingFor?: (tableIds: string[]) => Promise<{ count: number; maxParty: number }>,
+  ) {}
 
   private get floor() {
     const s = this.store.getState();
@@ -96,6 +112,15 @@ export class BuilderInteraction {
   tap(x: number, y: number) {
     const id = this.scene?.pick(x, y) ?? null;
     const s = this.store.getState();
+    if (this.readOnly) {
+      const o = id ? this.floor.objects.find(ob => ob.id === id) : undefined;
+      const tableId = o?.table ? o.id : null;
+      this.store.set(s.mode === 'preview' ? { previewTableId: tableId } : { selectedId: tableId });
+      if (tableId) {
+        haptic.tick();
+      }
+      return;
+    }
     if (s.mode === 'preview') {
       const o = id ? this.floor.objects.find(ob => ob.id === id) : undefined;
       this.store.set({ previewTableId: o?.table ? o.id : null });
@@ -154,7 +179,7 @@ export class BuilderInteraction {
   /** Starts moving the selected object if the touch is on it. */
   beginMove(x: number, y: number): boolean {
     const s = this.store.getState();
-    if (!this.scene || s.mode !== 'edit' || !s.selectedId) {
+    if (!this.scene || this.readOnly || s.mode !== 'edit' || !s.selectedId) {
       return false;
     }
     if (this.scene.pick(x, y) !== s.selectedId) {
@@ -289,10 +314,18 @@ export class BuilderInteraction {
     haptic.tick();
   }
 
-  changeChairs(delta: number) {
+  async changeChairs(delta: number) {
     const o = this.selected();
     if (!o?.table) {
       return;
+    }
+    if (delta < 0 && this.upcomingFor) {
+      const up = await this.upcomingFor([o.id]).catch(() => null);
+      if (up && up.maxParty > o.table.chairCount + delta) {
+        haptic.refuse();
+        this.notify(`An upcoming booking for ${up.maxParty} uses this table — move it first`, 'error');
+        return;
+      }
     }
     const asset = getAsset(o.assetId);
     const target = o.table.chairCount + delta;
@@ -332,10 +365,25 @@ export class BuilderInteraction {
     haptic.place();
   }
 
-  deleteSelected() {
+  async deleteSelected() {
     const o = this.selected();
     if (!o) {
       return;
+    }
+    if (o.table && this.upcomingFor) {
+      const up = await this.upcomingFor([o.id]).catch(() => null);
+      if (up === null) {
+        this.notify('Could not check bookings — try again', 'error');
+        return;
+      }
+      if (up.count > 0) {
+        haptic.refuse();
+        this.notify(
+          `Table ${o.table.number} has ${up.count} upcoming ${up.count === 1 ? 'booking' : 'bookings'} — move ${up.count === 1 ? 'it' : 'them'} in Reservations first`,
+          'error',
+        );
+        return;
+      }
     }
     const s = this.store.getState();
     this.store.commit(deleteObject(s.doc, o.id, s.floorId), { selectedId: null });
@@ -348,6 +396,105 @@ export class BuilderInteraction {
       this.store.commit(setFloorMaterial(s.doc, material, s.floorId));
       haptic.tick();
     }
+  }
+
+  /** Edits the selected table's booking settings; invalid values are refused with the reason. */
+  updateSelectedTable(patch: Partial<Omit<TableConfig, 'chairCount'>>) {
+    const o = this.selected();
+    if (!o?.table) {
+      return false;
+    }
+    const s = this.store.getState();
+    const result = updateTable(s.doc, o.id, patch);
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return false;
+    }
+    this.store.commit(result.doc);
+    haptic.tick();
+    return true;
+  }
+
+  combineSelectedWith(otherId: string) {
+    const o = this.selected();
+    if (!o?.table) {
+      return;
+    }
+    const s = this.store.getState();
+    const result = addCombination(s.doc, [o.id, otherId]);
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    this.store.commit(result.doc);
+    this.notify('Tables combined for larger parties');
+    haptic.place();
+  }
+
+  removeCombination(id: string) {
+    const s = this.store.getState();
+    this.store.commit(removeCombination(s.doc, id));
+  }
+
+  resizeRoom(width: number, length: number) {
+    const s = this.store.getState();
+    const result = resizeRoom(s.doc, s.floorId, width, length);
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    this.store.commit(result.doc);
+    this.scene?.frameRoom();
+    haptic.tick();
+  }
+
+  switchFloor(floorId: string) {
+    const s = this.store.getState();
+    if (floorId === s.floorId) {
+      return;
+    }
+    this.store.set({ floorId, selectedId: null, previewTableId: null });
+    // A short fade-and-frame when changing rooms.
+    setTimeout(() => this.scene?.frameRoom(), 0);
+    haptic.tick();
+  }
+
+  addRoom(input: { name: string; kind: FloorKind; width: number; length: number }) {
+    const s = this.store.getState();
+    const result = addFloor(s.doc, input);
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    this.store.commit(result.doc, { floorId: result.id!, selectedId: null });
+    setTimeout(() => this.scene?.frameRoom(), 0);
+    haptic.place();
+  }
+
+  renameRoom(name: string) {
+    const s = this.store.getState();
+    const result = renameFloor(s.doc, s.floorId, name);
+    if (result.ok) {
+      this.store.commit(result.doc);
+    } else {
+      this.notify(result.error, 'error');
+    }
+  }
+
+  removeRoom() {
+    const s = this.store.getState();
+    const result = removeFloor(s.doc, s.floorId);
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    this.store.commit(result.doc, { floorId: result.doc.floors[0].id, selectedId: null });
+    setTimeout(() => this.scene?.frameRoom(), 0);
   }
 
   toggleTimeOfDay() {

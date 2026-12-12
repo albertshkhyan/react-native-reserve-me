@@ -14,6 +14,8 @@ import ManagementScreen from '../screens/ManagementScreen';
 import CreateRestaurantScreen from '../screens/CreateRestaurantScreen';
 import IntroScreen, { introSeenKey } from '../screens/IntroScreen';
 import AccountsScreen from '../screens/AccountsScreen';
+import SettingsScreen from '../screens/SettingsScreen';
+import LiveFloorScreen from '../screens/LiveFloorScreen';
 import { makeAdminTabBar, TabMeta } from './AdminTabBar';
 import { AdminRoute } from './routes';
 
@@ -38,7 +40,7 @@ const AllRestaurants = () => <RestaurantsScreen showOwner />;
 
 const OwnerTabs = () => {
   const navigation = useNavigation<any>();
-  const { active, loading, items, refresh } = useAdmin();
+  const { active, loaded, error, items, refresh } = useAdmin();
   const user = useSessionUser();
   // Totals change after editing; reload whenever the tabs come back into view.
   useFocusEffect(
@@ -47,9 +49,10 @@ const OwnerTabs = () => {
     }, [refresh]),
   );
 
-  // First visit of an owner with no restaurants: show the intro once.
+  // First visit of an owner with no restaurants: show the intro once. Only
+  // after a successful load — a failed load says nothing about "no restaurants".
   useEffect(() => {
-    if (loading || items.length > 0 || !user) {
+    if (!loaded || error || items.length > 0 || !user) {
       return;
     }
     AsyncStorage.getItem(introSeenKey(user.id)).then(seen => {
@@ -57,7 +60,7 @@ const OwnerTabs = () => {
         navigation.navigate(AdminRoute.INTRO);
       }
     });
-  }, [loading, items.length, user, navigation]);
+  }, [loaded, error, items.length, user, navigation]);
 
   const tabBar = useMemo(
     () =>
@@ -108,6 +111,9 @@ const AdminStack = ({ tabs }: { tabs: React.ComponentType }) => (
         options={{ gestureEnabled: false }}
       />
       <Stack.Screen name={AdminRoute.CREATE} component={CreateRestaurantScreen} />
+      <Stack.Screen name={AdminRoute.SETTINGS} component={SettingsScreen} />
+      {/* The 3D view takes one-finger drags, so no swipe-back here either. */}
+      <Stack.Screen name={AdminRoute.LIVE} component={LiveFloorScreen} options={{ gestureEnabled: false }} />
       <Stack.Screen
         name={AdminRoute.INTRO}
         component={IntroScreen}

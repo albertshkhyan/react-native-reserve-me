@@ -3,6 +3,8 @@ export const AdminRoute = {
   BUILDER: 'adminBuilder',
   CREATE: 'adminCreateRestaurant',
   INTRO: 'adminIntro',
+  SETTINGS: 'adminSettings',
+  LIVE: 'adminLive',
   OVERVIEW: 'adminOverview',
   RESTAURANTS: 'adminRestaurants',
   BUILD: 'adminBuild',

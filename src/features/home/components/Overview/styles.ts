@@ -5,6 +5,10 @@ import {
 } from '@utils/responsiveDesign.utils';
 
 export const styles = StyleSheet.create({
+  root: { flex: 1 },
+  scroll: { flexGrow: 1, paddingLeft: 20 },
+  pad: { paddingRight: 20 },
+  empty: { fontFamily: 'Roboto-Regular', color: '#818181', paddingVertical: 20 },
   scrollViewContent: {
     // paddingBottom: 50,
   },
