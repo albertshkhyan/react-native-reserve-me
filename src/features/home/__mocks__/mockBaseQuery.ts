@@ -34,7 +34,6 @@ const mockBaseQuery: BaseQueryFn<
       }
 
       let filteredRestaurants = [...restaurants]; // Create a copy of restaurants for filtering
-      const total = filteredRestaurants.length; // Total number of restaurants in your mock data
 
       if (key) {
         // If a search key is provided, filter the restaurants based on it
@@ -42,6 +41,9 @@ const mockBaseQuery: BaseQueryFn<
           restaurant.restaurantName.toLowerCase().includes(key.toLowerCase()),
         );
       }
+
+      // Total must reflect the filtered set, otherwise paging never stops
+      const total = filteredRestaurants.length;
 
       // Paginate the filtered restaurants
       const startIndex = (page - 1) * limit;

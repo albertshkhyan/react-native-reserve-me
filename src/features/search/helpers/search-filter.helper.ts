@@ -4,7 +4,8 @@ import * as yup from 'yup';
 export const searchFilterSchema = yup.object().shape({
   city: yup
     .object({
-      name: yup.string().required('City name is required'),
+      // City is optional: an empty name means "any city"
+      name: yup.string().defined(),
       latitude: yup.number().required('Latitude is required'),
       longitude: yup.number().required('Longitude is required'),
     })
@@ -12,7 +13,6 @@ export const searchFilterSchema = yup.object().shape({
   cuisines: yup
     .array()
     .of(yup.string().required())
-    .min(1, 'At least one cuisine must be selected')
     .required('Cuisines are required'),
   distance: yup
     .object({
@@ -23,9 +23,9 @@ export const searchFilterSchema = yup.object().shape({
       max: yup
         .number()
         .required('Maximum distance is required')
-        .moreThan(
+        .min(
           yup.ref('min'),
-          'Maximum distance must be greater than minimum distance',
+          'Maximum distance must not be less than minimum distance',
         ),
     })
     .required(),
