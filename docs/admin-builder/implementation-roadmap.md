@@ -28,8 +28,10 @@ Done, on `feature/admin-builder`:
 1. **Measure on a physical iPhone and an Android phone.** Record first frame,
    GPU time per frame and memory. Set targets only after that.
 2. **Build and run on Android.** The Expo module wiring is in place but untested.
-3. **Pin the expo-gl libc++ fix** with `patch-package`, or with an Expo SDK
-   upgrade. Either one needs approval, because it changes dependencies.
+3. **Plan an Expo SDK upgrade.** The expo-gl libc++ fix is pinned with
+   `patch-package` (`patches/expo-gl+13.0.1.patch`); an SDK whose expo-gl
+   ships the fix would let that patch go. It changes dependencies, so it
+   needs approval first.
 4. **Automate pinch zoom** with Detox or an XCUITest, since Maestro cannot pinch.
 5. **Fix the existing `App.test.tsx`** by mocking RNGH, so the whole suite is green.
 6. **Accessibility pass on the builder:**
@@ -68,5 +70,5 @@ Done, on `feature/admin-builder`:
 | Risk | Mitigation |
 |---|---|
 | GPU cost on low-end Android | On-demand rendering and Lambert materials are already in place. Add a quality setting (render scale 0.5 and no glow) if measurements need it |
-| expo-gl on future Xcode | Pin the patch; plan an Expo SDK upgrade |
+| expo-gl on future Xcode | Fix pinned with `patch-package`; plan an Expo SDK upgrade |
 | Client-side role checks mistaken for security | Documented here and in the code. The backend phase must enforce them |

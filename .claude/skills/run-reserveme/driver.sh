@@ -64,12 +64,13 @@ cmd_setup() {
     sed -i '' -E 's/operator"" _(pt|percent)/operator""_\1/' "$yg"
   fi
 
-  # Patch 3: expo-gl 13 (Expo SDK 49) declares std::set<const std::string>,
-  # which the libc++ in Xcode 26+ rejects ("std::allocator does not support const types").
-  local glctx=node_modules/expo-gl/common/EXGLNativeContext.h
-  if [ -f "$glctx" ] && grep -q 'std::set<const std::string>' "$glctx"; then
-    log "patching expo-gl EXGLNativeContext.h const std::string set"
-    sed -i '' 's/std::set<const std::string>/std::set<std::string>/g' "$glctx"
+  # Patch 3: committed patches in patches/ (patch-package). npm ci above runs
+  # with --ignore-scripts, so the postinstall hook does not fire; apply them here.
+  # Today: expo-gl 13 declares std::set<const std::string>, which the libc++ in
+  # Xcode 26+ rejects ("std::allocator does not support const types").
+  if [ -d patches ]; then
+    log "applying patches/ (patch-package)"
+    npx patch-package
   fi
 
   # .env is gitignored and required: react-native-dotenv leaves values undefined

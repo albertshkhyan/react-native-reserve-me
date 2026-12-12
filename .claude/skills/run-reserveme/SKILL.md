@@ -119,8 +119,11 @@ window yourself.
   `lsof -t -iTCP:8081 -sTCP:LISTEN` and stop it.
 - **`.env` changes need a Metro restart** (`stop`, `metro`, `launch`):
   react-native-dotenv values are baked in by babel.
-- **node_modules patches are local only** and are lost on every `npm ci`;
-  `driver.sh setup` reapplies them (idempotent).
+- **node_modules patches:** the expo-gl fix is committed in `patches/` and
+  applied by `patch-package` (the `postinstall` script, and `driver.sh setup`
+  because it installs with `--ignore-scripts`). The boost and Yoga fixes are
+  still local sed patches, lost on every `npm ci`; `driver.sh setup` reapplies
+  them (idempotent).
 - **`NO_FLIPPER=1 pod install` rewrites `ios/Podfile.lock`** (drops the Flipper
   pods). Don't commit that unless you mean to; `git checkout ios/Podfile.lock`.
 - `npm test`: the single Jest suite (`__tests__/App.test.tsx`) fails on a clean

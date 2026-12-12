@@ -200,10 +200,14 @@ Android device.
   - Android: `MainActivity`, `MainApplication`, `settings.gradle`. **Not built or run yet.**
 - **expo-gl and Xcode 26+:** `EXGLNativeContext.h` declares
   `std::set<const std::string>`, which the newer libc++ rejects.
-  `driver.sh setup` patches it in `node_modules`, but a plain `npm install`
-  undoes the patch. Before CI, pin the fix with `patch-package`, or move to an
-  Expo SDK whose expo-gl has the fix. Both options change dependencies, so they
-  need a decision first.
+  The fix is a one-line patch, `patches/expo-gl+13.0.1.patch`, applied by
+  `patch-package` (dev dependency) from the `postinstall` script on every
+  `npm install` / `npm ci`. `driver.sh setup` installs with `--ignore-scripts`,
+  so it runs `npx patch-package` itself.
+  - If expo-gl's version changes, the patch file is named for 13.0.1 and
+    `patch-package` warns. Re-check whether the new version still needs it.
+  - The lasting fix is an Expo SDK whose expo-gl ships the change, which
+    needs a dependency decision.
 
 ## Security notes
 

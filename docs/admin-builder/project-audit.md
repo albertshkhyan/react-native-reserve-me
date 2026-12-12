@@ -51,9 +51,8 @@ from another feature.
   `features/auth` and `app/navigation/tabs` (inline styles, React-in-scope
   warnings). They are left alone so unrelated code is not rewritten.
 - **Xcode 26+ libc++** rejects `std::set<const std::string>` in expo-gl 13
-  (`EXGLNativeContext.h`). The run skill's `driver.sh setup` patches the file in
-  `node_modules` (Patch 3). A plain `npm install` brings the error back; see
-  [technical-architecture.md](technical-architecture.md#build-notes).
+  (`EXGLNativeContext.h`). This is now fixed by a committed `patch-package`
+  patch; see [technical-architecture.md](technical-architecture.md#build-notes).
 - `ios/Podfile.lock` had an uncommitted change before this work. It is kept in
   `git stash` (`stash@{0}`) and is not part of this branch.
 
