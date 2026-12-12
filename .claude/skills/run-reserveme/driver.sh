@@ -64,6 +64,14 @@ cmd_setup() {
     sed -i '' -E 's/operator"" _(pt|percent)/operator""_\1/' "$yg"
   fi
 
+  # Patch 3: expo-gl 13 (Expo SDK 49) declares std::set<const std::string>,
+  # which the libc++ in Xcode 26+ rejects ("std::allocator does not support const types").
+  local glctx=node_modules/expo-gl/common/EXGLNativeContext.h
+  if [ -f "$glctx" ] && grep -q 'std::set<const std::string>' "$glctx"; then
+    log "patching expo-gl EXGLNativeContext.h const std::string set"
+    sed -i '' 's/std::set<const std::string>/std::set<std::string>/g' "$glctx"
+  fi
+
   # .env is gitignored and required: react-native-dotenv leaves values undefined
   # and Reactotron throws "invalid host" at module load without REACTOTRON_IP.
   if [ ! -f .env ]; then
@@ -150,7 +158,7 @@ seed_auth() { # $1 = true|false
   xcrun simctl terminate "$u" "$BUNDLE_ID" 2>/dev/null || true
   mkdir -p "$(dirname "$f")"
   # redux-persist stores each slice key as its own JSON string inside the entry.
-  AUTHED="$1" python3 -I - "$f" <<'PY'
+  FRESH="${FRESH:-0}" AUTHED="$1" python3 -I - "$f" <<'PY'
 import json, os, sys
 path = sys.argv[1]
 authed = os.environ["AUTHED"] == "true"
@@ -172,6 +180,12 @@ try:
 except (OSError, ValueError):
     manifest = {}
 manifest["persist:auth"] = json.dumps(state)
+# Role sessions (admin builder) start fresh with every seed.
+manifest.pop("persist:session", None)
+if os.environ.get("FRESH") == "1":
+    # Also drop the admin mock data, floor plans and intro flags.
+    for k in [k for k in manifest if k.startswith(("rm.mock.", "rm.layout.", "rm.intro."))]:
+        manifest.pop(k)
 json.dump(manifest, open(path, "w"))
 PY
   log "seeded auth isAuthenticated=$1"
@@ -218,6 +232,7 @@ case "${1:-}" in
   launch) cmd_launch ;;
   login) seed_auth true ;;
   logout) seed_auth false ;;
+  fresh) FRESH=1 seed_auth false ;; # signed out + admin mock data reset
   ss) cmd_ss "${2:-}" ;;
   flow) cmd_flow "${2:-}" ;;
   logs) cmd_logs ;;
