@@ -13,7 +13,7 @@ in the code.
 | Zoom | distance ÷ pinch scale, clamped 4–70 m | `zoom` |
 | Pan | moves along the camera's right and forward vectors, scaled by distance; ground foreshortening corrected | `pan` |
 | Open framing | room diagonal fitted to the narrower field of view × 0.6; pitch 0.95 rad | `frameRoom` |
-| Guest preview | pitch eases to 0.42 rad, distance ≤ 13 m (eye-level view of the room) | `setPreview` |
+| Guest preview | pitch eases to 0.42 rad, distance ≤ 13 m (eye-level view of the room); leaving it eases back to the exact edit view saved on entry | `setPreview` |
 | Reduce Motion on | the camera jumps to its goal with no easing | `setReduceMotion` |
 
 Rendering is on demand. Frames are drawn while the camera is easing, plus 2

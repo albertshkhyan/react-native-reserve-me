@@ -81,15 +81,17 @@ Super admin: **All restaurants** (with owner email), **Accounts**, **Manage**.
 | Day / night | Lighting and sky change; lamps glow at night |
 | Undo / redo | Every change is one step, including a whole drag |
 | Save | Autosaves 1.2 s after the last change, saves on leaving; badge shows Saved / Unsaved / Saving / Error; manual save button |
-| Guest preview | Lower camera, editing hidden; tap a table to see its card (number, seats, whether it can be booked); "Return to editing" keeps everything |
+| Guest preview | Lower camera, editing hidden; tap a table to see its card (number, seats, whether it can be booked); "Return to editing" keeps everything and restores the exact view the owner was editing from |
 
 The 0.6 m gap is a **layout hint, not a building-code, fire-safety or
 accessibility check**, and the UI never says otherwise.
 
 ## First playable demo: acceptance status
 
-Verified on the iOS simulator (iPhone 17 Pro, iOS 26.5) with Maestro flows in
-`.claude/skills/run-reserveme/flows/admin-builder/` and simctl screenshots.
+Verified on the iOS simulator (iPhone 17 Pro, iOS 26.5) and an Android 15
+emulator (API 35, arm64, host GPU), with the same Maestro flows in
+`.claude/skills/run-reserveme/flows/admin-builder/` and a screenshot after
+every step. Each row below holds on both platforms.
 
 | # | Step | Status |
 |---|---|---|
@@ -103,4 +105,4 @@ Verified on the iOS simulator (iPhone 17 Pro, iOS 26.5) with Maestro flows in
 | 8 | Save, relaunch, layout restored | Verified (tables, seats, decor, floor and night mode restored) |
 | 9 | Guest preview and back without losing work | Verified |
 
-Android was not built or run.
+No physical phone has been tested yet.

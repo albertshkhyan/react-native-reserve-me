@@ -27,7 +27,8 @@ Done, on `feature/admin-builder`:
 
 1. **Measure on a physical iPhone and an Android phone.** Record first frame,
    GPU time per frame and memory. Set targets only after that.
-2. **Build and run on Android.** The Expo module wiring is in place but untested.
+2. **Android on real hardware.** The debug build runs on an API 35 emulator and
+   passes the demo and role flows; a phone and a release build are untested.
 3. **Plan an Expo SDK upgrade.** The expo-gl libc++ fix is pinned with
    `patch-package` (`patches/expo-gl+13.0.1.patch`); an SDK whose expo-gl
    ships the fix would let that patch go. It changes dependencies, so it

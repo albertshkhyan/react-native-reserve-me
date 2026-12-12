@@ -159,7 +159,7 @@ These shaped the renderer and are worth knowing before changing it:
 4. Maestro's `takeScreenshot` can capture stale GL content. Use `driver.sh ss` (simctl) for evidence.
 5. expo-gl 13 does not implement `getParameter(36006)`. Avoid it in debug code.
 
-### Measured performance (iOS simulator only)
+### Measured performance (simulator and emulator only)
 
 Measured with the `__DEV__` probe in `Viewport.tsx`.
 
@@ -173,10 +173,22 @@ Measured with the `__DEV__` probe in `Viewport.tsx`.
 | Final, new restaurant with 2 tables | 81–271 ms | median 40–53 ms |
 | Final, Aurora Dining (20 tables, 80 chairs) | 441 ms | median 56 ms, max 66 ms |
 
-These are **simulator numbers**. The simulator renders on the Mac's GPU
-through a translation layer. **No physical device has been measured**, so no
+Android emulator (API 35, arm64, on the same Mac):
+
+| Scene | GL mode | First frame (JS) | GPU per frame |
+|---|---|---|---|
+| New restaurant, 2–3 tables | software (`swangle`, the emulator's default here) | 2,918 ms | median 50 ms, max 114 ms |
+| Aurora Dining | software | 7,635 ms | median 252 ms, max 404 ms (n=3) |
+| New restaurant, 3 tables | host GPU (`-gpu host`) | 423 ms | median 2 ms, max 8 ms |
+| Aurora Dining, two runs | host GPU | 172 ms and 1,918 ms | median 2 and 5 ms, max 4 and 17 ms |
+
+These are **simulator and emulator numbers** on a Mac GPU. They show the
+relative cost of scenes, not phone performance. Software GL is CPU-bound and
+much slower, so always start the emulator with `-gpu host` before measuring.
+First-frame time varied ~10× between two identical Aurora runs, so treat
+single readings with care. **No physical device has been measured**, so no
 frame-rate target is claimed. The next step is measuring on an iPhone and an
-Android device.
+Android phone.
 
 ## Persistence
 
@@ -197,7 +209,7 @@ Android device.
 - `three ^0.166.1`, `@types/three`.
 - Native changes:
   - iOS: `Podfile` uses `use_expo_modules!`; `AppDelegate` subclasses `EXAppDelegateWrapper`.
-  - Android: `MainActivity`, `MainApplication`, `settings.gradle`. **Not built or run yet.**
+  - Android: `MainActivity`, `MainApplication`, `settings.gradle`. Builds (debug, arm64) and runs on an API 35 emulator; Gradle fetches SDK 33, build-tools and NDK 23.1 on first build.
 - **expo-gl and Xcode 26+:** `EXGLNativeContext.h` declares
   `std::set<const std::string>`, which the newer libc++ rejects.
   The fix is a one-line patch, `patches/expo-gl+13.0.1.patch`, applied by

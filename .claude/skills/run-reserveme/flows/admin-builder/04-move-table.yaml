@@ -11,3 +11,5 @@ appId: org.reactjs.native.example.reserveme
     end: "28%,40%"
     duration: 1500
 - waitForAnimationToEnd
+- tapOn:
+    id: inspector-done

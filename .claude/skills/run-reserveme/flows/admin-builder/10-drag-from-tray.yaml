@@ -6,7 +6,7 @@ appId: org.reactjs.native.example.reserveme
     id: tray-tab-tables
 - swipe:
     start: "68%,86%"
-    end: "62%,32%"
+    end: "25%,55%"   # empty floor left of the decor in the framed edit view
     duration: 1800
 - waitForAnimationToEnd
 - assertVisible:

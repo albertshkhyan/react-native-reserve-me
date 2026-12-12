@@ -75,6 +75,33 @@ The builder logs `Builder perf: first frame … ms JS; GPU per frame median …`
 in `__DEV__`; read it with `$D logs | grep "Builder perf"`. Maestro cannot pinch,
 so pinch zoom is not covered here.
 
+Writing flows: on Android, Maestro sees only what is on screen (iOS also finds
+views hidden behind others), and `hideKeyboard` presses Back when no soft
+keyboard is up, which leaves the screen. Tap a label outside the field instead.
+Wait for modal transitions (`waitForAnimationToEnd`) before tapping: iOS drops
+taps while a modal slides in.
+
+### Android (not covered by `driver.sh`)
+
+```bash
+export ANDROID_SERIAL=emulator-5554
+A=$ANDROID_HOME/platform-tools/adb
+# Emulator: use the host GPU. The default can pick software GL (swangle),
+# which makes the 3D builder 10-100x slower and its timings meaningless.
+$ANDROID_HOME/emulator/emulator -avd reserveme_api35 -gpu host -no-audio &
+# Build (first time ~6 min; Gradle fetches SDK 33, build-tools and NDK 23.1):
+(cd android && ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a)
+$A reverse tcp:8081 tcp:8081      # reach the running Metro
+$A install -r android/app/build/outputs/apk/debug/app-debug.apk
+$A shell pm clear com.reserveme && $A shell am start -n com.reserveme/.MainActivity
+ANDROID=1 .claude/skills/run-reserveme/flows/admin-builder/run.sh demo
+$A logcat -d -s ReactNativeJS:V | grep "Builder perf"
+```
+
+`reserveme_api35` is a dedicated AVD (API 35 google_apis arm64, 8 GB data)
+created for this app; other AVDs on this machine were nearly full and an
+install failed with "not enough space".
+
 To see which API pages were fetched (mock API logs each request):
 
 ```bash
