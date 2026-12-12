@@ -1,0 +1,17 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: chairs-plus
+- tapOn:
+    id: chairs-plus
+- tapOn:
+    id: chairs-plus
+- tapOn:
+    id: chairs-plus
+- assertVisible:
+    id: chair-count
+    text: "6 chairs"
+- tapOn:
+    id: chairs-plus
+- assertVisible:
+    id: builder-notice

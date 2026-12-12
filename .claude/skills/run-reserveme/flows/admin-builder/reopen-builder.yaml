@@ -1,0 +1,13 @@
+appId: org.reactjs.native.example.reserveme
+---
+- runFlow:
+    when:
+      visible:
+        id: tab-build
+    commands:
+      - tapOn:
+          id: tab-build
+- extendedWaitUntil:
+    visible:
+      id: builder-screen
+    timeout: 10000

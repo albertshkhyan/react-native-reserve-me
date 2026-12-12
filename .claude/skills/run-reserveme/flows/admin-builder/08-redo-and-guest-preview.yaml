@@ -1,0 +1,7 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: redo
+- tapOn:
+    id: guest-preview
+- waitForAnimationToEnd

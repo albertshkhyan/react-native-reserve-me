@@ -54,6 +54,27 @@ hierarchy for each step (useful when a selector fails) is under
 flows. Every flow must start with `launchApp` (no `clearState`, it would wipe
 the seeded login).
 
+### Admin / 3D builder flows
+
+`flows/admin-builder/` drives the restaurant-owner area and the 3D floor-plan
+builder. These flows are **segments**: each continues from the state the
+previous one left, so they do not start with `launchApp`. Start from a
+signed-out app with fresh mock data, then run them through `run.sh`, which
+takes a simctl screenshot (`/tmp/reserveme-run/ab-<flow>.png`) after each one.
+Maestro's own `takeScreenshot` can capture stale GL content in the builder.
+
+```bash
+D=.claude/skills/run-reserveme/driver.sh
+$D fresh && $D launch      # signed out + admin mock data (rm.mock.*, rm.layout.*, rm.intro.*) wiped
+.claude/skills/run-reserveme/flows/admin-builder/run.sh demo   # new owner -> create -> build -> save
+$D fresh && $D launch
+.claude/skills/run-reserveme/flows/admin-builder/run.sh roles  # owner, reservations, super admin, sign out, guest
+```
+
+The builder logs `Builder perf: first frame … ms JS; GPU per frame median …`
+in `__DEV__`; read it with `$D logs | grep "Builder perf"`. Maestro cannot pinch,
+so pinch zoom is not covered here.
+
 To see which API pages were fetched (mock API logs each request):
 
 ```bash

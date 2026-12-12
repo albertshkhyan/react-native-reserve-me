@@ -1,0 +1,13 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: panel-items
+- tapOn:
+    id: tray-tab-tables
+- swipe:
+    start: "68%,86%"
+    end: "62%,32%"
+    duration: 1800
+- waitForAnimationToEnd
+- assertVisible:
+    id: inspector

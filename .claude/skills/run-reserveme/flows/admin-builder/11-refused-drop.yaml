@@ -1,0 +1,11 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: inspector-done
+- swipe:
+    start: "68%,86%"
+    end: "64%,51%"
+    duration: 1800
+- waitForAnimationToEnd
+- assertVisible:
+    id: builder-notice

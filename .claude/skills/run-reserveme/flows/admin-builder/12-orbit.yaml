@@ -1,0 +1,6 @@
+appId: org.reactjs.native.example.reserveme
+---
+- swipe:
+    start: "20%,30%"
+    end: "60%,32%"
+    duration: 1200
