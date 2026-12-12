@@ -208,6 +208,11 @@ Android device.
     `patch-package` warns. Re-check whether the new version still needs it.
   - The lasting fix is an Expo SDK whose expo-gl ships the change, which
     needs a dependency decision.
+- **React Native 0.72.7 with current tooling:** `patches/react-native+0.72.7.patch`
+  points `boost.podspec` at archives.boost.io (the jfrog URL no longer serves
+  the tarball) and removes the space in Yoga's `operator"" _pt` / `_percent`,
+  which newer clang rejects under `-Werror`. Both were in place before this
+  work as local fixes in the run skill; they are now committed the same way.
 
 ## Security notes
 

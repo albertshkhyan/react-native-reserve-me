@@ -119,11 +119,13 @@ window yourself.
   `lsof -t -iTCP:8081 -sTCP:LISTEN` and stop it.
 - **`.env` changes need a Metro restart** (`stop`, `metro`, `launch`):
   react-native-dotenv values are baked in by babel.
-- **node_modules patches:** the expo-gl fix is committed in `patches/` and
-  applied by `patch-package` (the `postinstall` script, and `driver.sh setup`
-  because it installs with `--ignore-scripts`). The boost and Yoga fixes are
-  still local sed patches, lost on every `npm ci`; `driver.sh setup` reapplies
-  them (idempotent).
+- **node_modules patches** are committed in `patches/` and applied by
+  `patch-package`: by the `postinstall` script on `npm install`/`npm ci`, and
+  by `driver.sh setup` (which installs with `--ignore-scripts`). Re-applying is
+  harmless. `react-native+0.72.7.patch` holds the boost and Yoga fixes,
+  `expo-gl+13.0.1.patch` the libc++ fix. To change one, edit the file in
+  `node_modules`, then `npx patch-package <package>` (for react-native add
+  `--include` with the file paths, or it diffs the whole package).
 - **`NO_FLIPPER=1 pod install` rewrites `ios/Podfile.lock`** (drops the Flipper
   pods). Don't commit that unless you mean to; `git checkout ios/Podfile.lock`.
 - `npm test`: the single Jest suite (`__tests__/App.test.tsx`) fails on a clean
@@ -131,11 +133,11 @@ window yourself.
 
 ## Troubleshooting
 
-| Symptom | Fix (applied by `driver.sh setup`/`build`) |
+| Symptom | Fix (applied by `patches/` via patch-package, or by `driver.sh build`) |
 |---|---|
-| `pod install`: `Error installing boost ... Verification checksum was incorrect` | boost.podspec points at jfrog, which no longer serves the tarball. Repoint to `https://archives.boost.io/release/1.76.0/source/boost_1_76_0.tar.bz2`. |
+| `pod install`: `Error installing boost ... Verification checksum was incorrect` | boost.podspec points at jfrog, which no longer serves the tarball. Repoint to `https://archives.boost.io/release/1.76.0/source/boost_1_76_0.tar.bz2` (`patches/react-native+0.72.7.patch`). |
 | Build: `IPHONEOS_DEPLOYMENT_TARGET is set to 11.0, but the range of supported deployment target versions is 15.0 to 27.2.x` | Xcode 27 rejects iOS < 15. Build with `IPHONEOS_DEPLOYMENT_TARGET=15.0` on the xcodebuild command line (no project edit). |
-| Build: `YGValue.h ... identifier '_pt' preceded by whitespace in a literal operator declaration is deprecated [-Werror,...]` | `sed -i '' -E 's/operator"" _(pt\|percent)/operator""_\1/' node_modules/react-native/ReactCommon/yoga/yoga/YGValue.h` |
+| Build: `YGValue.h ... identifier '_pt' preceded by whitespace in a literal operator declaration is deprecated [-Werror,...]` | Remove the space in `operator"" _pt` / `_percent` (`patches/react-native+0.72.7.patch`). |
 | JS: `Error: invalid host`, then `"reserveme" has not been registered` | `.env` missing (gitignored) -> `REACTOTRON_IP` undefined -> Reactotron throws at import. Create `.env` with `REACTOTRON_IP=localhost`, restart Metro. |
 | `npx tsc` prints "This is not the tsc command you are looking for" | `node_modules` not installed; run `driver.sh setup`. |
 | Maestro: `Element not found: Text matching regex: Search` | Use `"Search, tab.*"`; see Gotchas. Check `screen-hierarchy/*.json` for real labels. |

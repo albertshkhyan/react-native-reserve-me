@@ -50,24 +50,13 @@ cmd_setup() {
     npm ci --ignore-scripts --no-audit --no-fund
   fi
 
-  # Patch 1: boost 1.76 tarball moved off jfrog (checksum mismatch in pod install).
-  local boost=node_modules/react-native/third-party-podspecs/boost.podspec
-  if grep -q boostorg.jfrog.io "$boost"; then
-    log "patching boost.podspec source URL -> archives.boost.io"
-    sed -i '' 's#https://boostorg.jfrog.io/artifactory/main/release/1.76.0/source/boost_1_76_0.tar.bz2#https://archives.boost.io/release/1.76.0/source/boost_1_76_0.tar.bz2#' "$boost"
-  fi
-
-  # Patch 2: newer clang rejects `operator"" _pt` under -Werror in Yoga.
-  local yg=node_modules/react-native/ReactCommon/yoga/yoga/YGValue.h
-  if grep -q 'operator"" _' "$yg"; then
-    log "patching YGValue.h literal operators"
-    sed -i '' -E 's/operator"" _(pt|percent)/operator""_\1/' "$yg"
-  fi
-
-  # Patch 3: committed patches in patches/ (patch-package). npm ci above runs
-  # with --ignore-scripts, so the postinstall hook does not fire; apply them here.
-  # Today: expo-gl 13 declares std::set<const std::string>, which the libc++ in
-  # Xcode 26+ rejects ("std::allocator does not support const types").
+  # Committed patches in patches/ (patch-package). npm ci above runs with
+  # --ignore-scripts, so the postinstall hook does not fire; apply them here.
+  #   react-native: boost 1.76 tarball moved off jfrog (checksum mismatch in
+  #     pod install) -> archives.boost.io; newer clang rejects `operator"" _pt`
+  #     under -Werror in Yoga's YGValue.h.
+  #   expo-gl: std::set<const std::string> rejected by the libc++ in Xcode 26+
+  #     ("std::allocator does not support const types").
   if [ -d patches ]; then
     log "applying patches/ (patch-package)"
     npx patch-package
