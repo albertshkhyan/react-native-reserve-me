@@ -40,6 +40,7 @@ import {
   ZONE_STEP,
   zoneSpec,
   zonesOf,
+  objectLength,
 } from '@features/layout-engine';
 import { VALIDITY_COLORS } from '../render/SceneController';
 import { useBuilder } from '../state/builderStore';
@@ -152,7 +153,7 @@ export const AssetTray = () => {
   const setCategory = (trayCategory: AssetCategory) => store.set({ trayCategory });
   return (
     <View>
-      <View style={styles.tabs}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsScroll} contentContainerStyle={styles.tabs}>
         {ASSET_CATEGORIES.map(c => (
           <Pressable
             key={c.id}
@@ -166,7 +167,7 @@ export const AssetTray = () => {
             </Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.trayRow}>
         {listAssets(category).map(a => (
           <TrayItem key={a.id} asset={a} />
@@ -191,6 +192,7 @@ export const Inspector = () => {
   }
   const asset = getAsset(selected.assetId);
   const t = selected.table;
+  const length = objectLength(selected);
   return (
     <View testID="inspector">
       <View style={styles.inspectorHead}>
@@ -232,6 +234,18 @@ export const Inspector = () => {
                 <IconButton icon="plus" label="Add a chair" onPress={() => interaction.changeChairs(1)} testID="chairs-plus" />
               </View>
               <Text style={styles.sub}>max {maxChairs(asset)}</Text>
+            </View>
+          )}
+          {length !== undefined && (
+            <View style={styles.stepperRow}>
+              <Text style={styles.stepperLabel}>Length</Text>
+              <View style={styles.stepper}>
+                <IconButton icon="minus" label="Shorter" onPress={() => interaction.changeLength(-1)} testID="length-minus" />
+                <Text style={styles.stepperValue} testID="object-length" accessibilityLabel={`Length ${metres(length)}`}>
+                  {metres(length)}
+                </Text>
+                <IconButton icon="plus" label="Longer" onPress={() => interaction.changeLength(1)} testID="length-plus" />
+              </View>
             </View>
           )}
           {asset.materials.length > 1 && (
@@ -615,7 +629,7 @@ export const RoomPanel = () => {
         {floor.name} · {FLOOR_KINDS.find(k => k.id === floor.kind)?.label}
       </Text>
       <Text style={styles.sub}>
-        {room.width} × {room.length} m · walls {room.wallHeight} m
+        {room.width} × {room.length} m · ceiling {room.wallHeight} m
       </Text>
       <View style={styles.miniRow}>
         <Mini
@@ -632,6 +646,16 @@ export const RoomPanel = () => {
           onPlus={() => interaction.resizeRoom(room.width, Math.min(ROOM_LIMITS.length.max, room.length + step))}
           testID="room-length"
         />
+      </View>
+      <View style={styles.miniRow}>
+        <Mini
+          label="Ceiling"
+          value={metres(room.wallHeight)}
+          onMinus={() => interaction.setCeilingHeight(Math.max(ROOM_LIMITS.wallHeight.min, room.wallHeight - ROOM_LIMITS.wallHeight.step))}
+          onPlus={() => interaction.setCeilingHeight(Math.min(ROOM_LIMITS.wallHeight.max, room.wallHeight + ROOM_LIMITS.wallHeight.step))}
+          testID="room-height"
+        />
+        <View style={styles.mini} />
       </View>
       <Text style={[styles.stepperLabel, styles.gap14]}>Floor</Text>
       <Swatches
@@ -960,7 +984,8 @@ export const styles = StyleSheet.create({
   iconButtonActive: { backgroundColor: UI.accent },
   onAccent: { color: '#1D1D1F' },
   iconButtonLabel: { color: UI.text, fontFamily: UI.medium, fontSize: 12 },
-  tabs: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  tabsScroll: { flexGrow: 0, marginBottom: 10 },
+  tabs: { flexDirection: 'row', gap: 6 },
   tab: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16 },
   tabActive: { backgroundColor: UI.raised },
   tabText: { color: UI.dim, fontFamily: UI.medium, fontSize: 13 },

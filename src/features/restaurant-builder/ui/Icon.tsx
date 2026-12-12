@@ -214,6 +214,31 @@ export const AssetGlyph = ({
         </>
       );
       break;
+    case 'column':
+      body = (
+        <>
+          <Rect x={12} y={12} width={20} height={20} fill="none" stroke={color} strokeWidth={1.5} opacity={0.55} />
+          <Rect x={15} y={15} width={14} height={14} fill={color} />
+        </>
+      );
+      break;
+    case 'roundColumn':
+      body = (
+        <>
+          <Circle cx={22} cy={22} r={11} fill="none" stroke={color} strokeWidth={1.5} opacity={0.55} />
+          <Circle cx={22} cy={22} r={8} fill={color} />
+        </>
+      );
+      break;
+    case 'partition':
+      body = (
+        <>
+          <Rect x={5} y={20} width={34} height={4} rx={1} fill={color} />
+          <Rect x={5} y={17} width={3} height={10} fill={color} opacity={0.55} />
+          <Rect x={36} y={17} width={3} height={10} fill={color} opacity={0.55} />
+        </>
+      );
+      break;
     default:
       body = <Rect x={10} y={10} width={24} height={24} fill={color} />;
   }

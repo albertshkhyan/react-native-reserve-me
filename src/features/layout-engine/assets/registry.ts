@@ -6,7 +6,7 @@ import { MaterialId } from '../engine/types';
  * without touching editor logic.
  */
 
-export type AssetCategory = 'tables' | 'seating' | 'decor' | 'lighting';
+export type AssetCategory = 'tables' | 'seating' | 'decor' | 'lighting' | 'structure';
 
 export type Footprint =
   | { shape: 'circle'; radius: number }
@@ -21,7 +21,10 @@ export type ProceduralModel =
   | 'plant'
   | 'floorLamp'
   | 'sofa'
-  | 'rug';
+  | 'rug'
+  | 'column'
+  | 'roundColumn'
+  | 'partition';
 
 export interface ChairRule {
   layout: 'round' | 'rect';
@@ -45,6 +48,18 @@ export interface AssetDefinition {
   chairs?: ChairRule;
   /** Rugs lie under furniture and never collide. */
   collides: boolean;
+  /**
+   * Building element (column, partition). It collides like furniture but,
+   * like a room wall, is never reported as crowding the items beside it.
+   */
+  structural?: boolean;
+  /** Drawn up to the room's ceiling (wall height) instead of `height`. */
+  fullHeight?: boolean;
+  /**
+   * The footprint's width can be set per object (`PlacedObject.length`),
+   * within these limits, in meters. Only for rect footprints.
+   */
+  stretch?: { min: number; max: number; step: number };
   /** Emits light at night. */
   light?: { color: string; intensity: number };
   /** Bumped when the model or its footprint changes. */
@@ -64,6 +79,9 @@ const ORIGINAL = {
 };
 
 const TABLE_FINISHES: MaterialId[] = ['lightOak', 'darkWalnut', 'bamboo', 'marble', 'stone', 'glass', 'blackSteel'];
+
+const COLUMN_FINISHES: MaterialId[] = ['whitePlaster', 'concrete', 'stone', 'marble', 'tuff', 'charcoal', 'sage'];
+const PARTITION_STRETCH = { min: 0.5, max: 6, step: 0.25 };
 
 const definitions: AssetDefinition[] = [
   {
@@ -183,6 +201,71 @@ const definitions: AssetDefinition[] = [
     ...ORIGINAL,
     triangles: 180,
   },
+  {
+    id: 'structure.column.square',
+    name: 'Square column',
+    category: 'structure',
+    footprint: { shape: 'rect', width: 0.4, depth: 0.4 },
+    height: 3,
+    rotationStep: 15,
+    materials: COLUMN_FINISHES,
+    defaultMaterial: 'whitePlaster',
+    model: 'column',
+    collides: true,
+    structural: true,
+    fullHeight: true,
+    ...ORIGINAL,
+    triangles: 36,
+  },
+  {
+    id: 'structure.column.round',
+    name: 'Round column',
+    category: 'structure',
+    footprint: { shape: 'circle', radius: 0.2 },
+    height: 3,
+    rotationStep: 15,
+    materials: COLUMN_FINISHES,
+    defaultMaterial: 'whitePlaster',
+    model: 'roundColumn',
+    collides: true,
+    structural: true,
+    fullHeight: true,
+    ...ORIGINAL,
+    triangles: 120,
+  },
+  {
+    id: 'structure.partition.low',
+    name: 'Low partition',
+    category: 'structure',
+    footprint: { shape: 'rect', width: 2.0, depth: 0.1 },
+    height: 1.2,
+    rotationStep: 15,
+    materials: ['lightOak', 'darkWalnut', 'bamboo', 'glass', 'whitePlaster', 'sage', 'blackSteel'],
+    defaultMaterial: 'lightOak',
+    model: 'partition',
+    collides: true,
+    structural: true,
+    stretch: PARTITION_STRETCH,
+    ...ORIGINAL,
+    triangles: 60,
+  },
+  {
+    id: 'structure.partition.wall',
+    name: 'Partition wall',
+    category: 'structure',
+    footprint: { shape: 'rect', width: 2.0, depth: 0.12 },
+    height: 3,
+    rotationStep: 15,
+    materials: ['whitePlaster', 'concrete', 'tuff', 'charcoal', 'sage', 'navy', 'glass'],
+    defaultMaterial: 'whitePlaster',
+    model: 'partition',
+    collides: true,
+    structural: true,
+    fullHeight: true,
+    stretch: PARTITION_STRETCH,
+    ...ORIGINAL,
+    triangles: 24,
+  },
 ];
 
 const byId = new Map<string, AssetDefinition>();
@@ -204,6 +287,19 @@ export const getAsset = (id: string): AssetDefinition => {
 export const findAsset = (id: string): AssetDefinition | undefined =>
   byId.get(id);
 
+/**
+ * The footprint an object really has: a stretchable asset's width is the
+ * object's own length when it has one (clamped to the asset's limits).
+ */
+export const footprintOf = (asset: AssetDefinition, object?: { length?: number }): Footprint => {
+  const fp = asset.footprint;
+  if (!asset.stretch || fp.shape !== 'rect' || object?.length === undefined) {
+    return fp;
+  }
+  const { min, max } = asset.stretch;
+  return { ...fp, width: Math.min(max, Math.max(min, object.length)) };
+};
+
 export const listAssets = (category?: AssetCategory): AssetDefinition[] =>
   [...byId.values()].filter(a => !category || a.category === category);
 
@@ -212,6 +308,7 @@ export const ASSET_CATEGORIES: { id: AssetCategory; label: string }[] = [
   { id: 'seating', label: 'Seating' },
   { id: 'decor', label: 'Decor' },
   { id: 'lighting', label: 'Lighting' },
+  { id: 'structure', label: 'Structure' },
 ];
 
 export type MaterialKind =

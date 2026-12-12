@@ -21,6 +21,7 @@ export * from './engine/walls';
 export * from './engine/openings';
 export * from './engine/areas';
 export * from './engine/zoneOps';
+export * from './engine/structures';
 export * from './engine/templates';
 export * from './engine/ids';
 export * from './assets/registry';

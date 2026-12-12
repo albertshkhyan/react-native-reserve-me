@@ -1,4 +1,4 @@
-import { getAsset } from '../assets/registry';
+import { footprintOf, getAsset } from '../assets/registry';
 import { clampChairCount } from './chairs';
 import { createId } from './ids';
 import { defaultMinParty, newTableConfig } from './tables';
@@ -309,10 +309,8 @@ export const duplicateObject = (
     delete copy.table;
   }
   const asset = getAsset(source.assetId);
-  const reach =
-    asset.footprint.shape === 'circle'
-      ? asset.footprint.radius * 2
-      : Math.max(asset.footprint.width, asset.footprint.depth);
+  const fp = footprintOf(asset, source);
+  const reach = fp.shape === 'circle' ? fp.radius * 2 : Math.max(fp.width, fp.depth);
   const spot = findFreeSpot(floor, copy, {
     x: source.position.x + reach + 1,
     z: source.position.z,

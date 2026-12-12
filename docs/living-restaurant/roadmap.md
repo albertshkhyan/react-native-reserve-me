@@ -132,6 +132,7 @@ Budgets are set per device once the probe has run on real phones (D2). The probe
 | Doors, double doors, windows, open passages, guest entrance (2A) | 1 | 2 | done* | `openings.test.ts` (12 tests); flow 16; simulator screenshots |
 | Door opening animation | 1 | 2 | done* | `SceneController.stepDoors`; judged by eye |
 | Functional zones: kitchen, bar, reception, restrooms, entrance area (2B) | 1 | 2 | done* | `zones.test.ts` (10 tests); flow 17; simulator screenshots |
+| Columns, partitions (adjustable length), ceiling height 2.4–6 m (2C) | 1 | 2 | done* | `structures.test.ts` (9 tests); flow 18; simulator screenshots |
 | Levels with stairs | 1 | 2 | not started | |
 | Navigation grid + A* | 5 | 3 | not started | |
 | Characters + state machine | 4 | 3 | blocked on D1 | |
@@ -165,3 +166,9 @@ Budgets are set per device once the probe has run on real phones (D2). The probe
 - Rebuilding the room or the zones now frees the old GPU geometry. Before 2A the room was rebuilt rarely; dragging a door rebuilds it every 0.1 m.
 - Not built in 2B: rotated or non-rectangular zones, and hints such as "reception far from the entrance" (these need the navigation grid, Phase 3).
 - **Found while verifying 2B:** flows 25 and 26 assumed the guest's 19:00 booking falls tomorrow, which only holds when the suite runs after 19:00. They now look at today first. Refusal and warning toasts stay 4 s (info stays 2.4 s): 2.4 s was short for reading a reason, and one run missed the "seats at most 6" toast.
+- **2C, structure.** A new Structure tray holds a square column, a round column, a low partition (1.2 m) and a partition wall. They are ordinary placed items with new asset entries, so they move, rotate, duplicate, undo and save like furniture. Schema stays v2: the only new field is an optional `length` on a placed item.
+- They collide like furniture: they can't overlap items, leave the room or stand in a door's clear area, and the reasons are the same. Like the room's walls, they never raise the "less than 0.6 m to walk" warning or a tight-gap layout hint (a divider beside a booth is the point of it).
+- Partitions are 0.5–6 m long in 0.25 m steps, set in the inspector. They grow from the middle, and a length that would hit something or a wall is refused with the reason ("No room for 3 m here (overlaps another item)").
+- The room panel's Ceiling stepper sets the wall height, 2.4–6 m in 0.2 m steps (the engine accepts 0.1 m). It is refused if a door or window would no longer fit, or if an item is taller than the ceiling. Columns and partition walls are drawn up to the ceiling and are rebuilt when it changes.
+- Not built in 2C: partitions joined into L or T shapes (two pieces can be placed touching), curved walls, and a drawn ceiling (the ceiling height only sets the wall height). Full-height columns and partition walls are not cut away like the front walls, so they can hide items behind them in Iso view.
+- **Found while verifying 2C:** flow 05 tapped the floor swatches without scrolling; they sat at the panel's fold and fell below it with the new Ceiling row. The flow now swipes inside the panel first. One run used a stale bundle (Metro missed the file changes after a watchman recrawl); the result was discarded. Flow 18 first assumed a new partition had room to grow. It lands beside the tables, so lengthening was correctly refused ("No room for 2.25 m here (overlaps another item)", seen on the simulator); the flow now shortens it first.

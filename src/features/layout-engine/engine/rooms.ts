@@ -80,6 +80,38 @@ export const resizeRoom = (
   return { ok: true, doc: updateFloor(doc, floor.id, f => ({ ...f, room })) };
 };
 
+/**
+ * Sets the ceiling (wall) height, rounded to 0.1 m. Refused outside
+ * ROOM_LIMITS.wallHeight, or when a door or window would no longer fit.
+ */
+export const setWallHeight = (doc: LayoutDocument, floorId: string, height: number): OpResult => {
+  const limits = ROOM_LIMITS.wallHeight;
+  const h = Math.round(height * 10) / 10;
+  if (!Number.isFinite(h) || h < limits.min - 1e-6 || h > limits.max + 1e-6) {
+    return { ok: false, error: `Ceiling height must be between ${limits.min} and ${limits.max} m` };
+  }
+  const floor = getFloor(doc, floorId);
+  const room = { ...floor.room, wallHeight: h };
+  const resized = { ...floor, room };
+  for (const o of openingsOf(floor)) {
+    const problem = checkOpening(resized, o);
+    if (problem) {
+      return {
+        ok: false,
+        error: `The ${openingLabel(o).toLowerCase()} on the ${WALL_LABELS[o.side].toLowerCase()} wouldn’t fit (${problem.charAt(0).toLowerCase()}${problem.slice(1)}).`,
+      };
+    }
+  }
+  const tall = floor.objects.find(o => {
+    const asset = findAsset(o.assetId);
+    return asset && !asset.fullHeight && asset.height > h;
+  });
+  if (tall) {
+    return { ok: false, error: `${findAsset(tall.assetId)!.name} is taller than ${h} m` };
+  }
+  return { ok: true, doc: updateFloor(doc, floor.id, f => ({ ...f, room })) };
+};
+
 export const FLOOR_KINDS: { id: FloorKind; label: string }[] = [
   { id: 'indoor', label: 'Dining room' },
   { id: 'terrace', label: 'Terrace' },

@@ -1,4 +1,4 @@
-import { AssetDefinition, findAsset } from '../assets/registry';
+import { AssetDefinition, findAsset, footprintOf } from '../assets/registry';
 import { chairsForTable } from './chairs';
 import { Bounds, Shape, placeFootprint, separation, shapeInsideBounds } from './geometry';
 import { Floor, FloorZone, PlacedObject, PlacementCheck, RoomSpec } from './types';
@@ -27,7 +27,7 @@ export const objectShapes = (
   object: PlacedObject,
   asset: AssetDefinition = findAsset(object.assetId)!,
 ): Shape[] => {
-  const shapes = [placeFootprint(asset.footprint, object.position, object.rotation)];
+  const shapes = [placeFootprint(footprintOf(asset, object), object.position, object.rotation)];
   if (asset.chairs && object.table) {
     for (const chair of chairsForTable(object, asset)) {
       shapes.push({ kind: 'circle', center: chair.position, radius: CHAIR_RADIUS });
@@ -117,7 +117,8 @@ export const checkPlacement = (
     const gap = minSeparation(shapes, objectShapes(other, otherAsset));
     if (gap < -1e-6) {
       collisions.push(other.id);
-    } else if (gap < COMFORT_GAP) {
+    } else if (gap < COMFORT_GAP && !asset.structural && !otherAsset.structural) {
+      // Columns and partitions are treated like walls: no crowding hint.
       crowded.push(other.id);
     }
   }

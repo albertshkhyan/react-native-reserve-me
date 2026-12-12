@@ -331,14 +331,14 @@ export class SceneController {
       if (!asset) {
         continue;
       }
-      const key = modelKey(o);
+      const key = modelKey(o, asset, floor.room.wallHeight);
       let entry = this.entries.get(o.id);
       if (!entry || entry.key !== key) {
         const isNew = !entry;
         if (entry) {
           this.objectsRoot.remove(entry.group);
         }
-        const group = buildModel(o, asset);
+        const group = buildModel(o, asset, floor.room.wallHeight);
         group.userData.objectId = o.id;
         entry = { key, group, grow: isNew && animateNew ? 0 : undefined };
         if (entry.grow !== undefined) {
@@ -660,12 +660,13 @@ export class SceneController {
     if (!asset) {
       return;
     }
-    const key = modelKey(candidate);
+    const ceiling = this.floor?.room.wallHeight ?? 3;
+    const key = modelKey(candidate, asset, ceiling);
     if (!this.ghost || this.ghost.key !== key) {
       if (this.ghost) {
         this.scene.remove(this.ghost.group, this.ghost.ring);
       }
-      const group = buildModel(candidate, asset);
+      const group = buildModel(candidate, asset, ceiling);
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.9, 1, 64),
         new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false }),

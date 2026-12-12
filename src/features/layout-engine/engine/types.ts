@@ -101,6 +101,11 @@ export interface PlacedObject {
   rotation: number;
   material?: MaterialId;
   table?: TableConfig;
+  /**
+   * Length in meters of a stretchable item (a partition), along its
+   * footprint's width. Absent means the asset's default.
+   */
+  length?: number;
 }
 
 export interface RoomSpec {
@@ -193,6 +198,8 @@ export interface TableCombination {
 export const ROOM_LIMITS = {
   width: { min: 6, max: 30 },
   length: { min: 6, max: 40 },
+  /** Ceiling (wall) height. A door is 2.1 m and a window's top 2.2 m. */
+  wallHeight: { min: 2.4, max: 6, step: 0.2 },
 } as const;
 
 export type PlacementValidity = 'valid' | 'warning' | 'invalid';

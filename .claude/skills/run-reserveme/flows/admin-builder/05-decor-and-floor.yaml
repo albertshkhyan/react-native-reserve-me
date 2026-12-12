@@ -22,6 +22,15 @@ appId: org.reactjs.native.example.reserveme
     id: inspector-done
 - tapOn:
     id: panel-room
+# The Floor row sits at the panel's fold (below it with a few layout hints):
+# swipe inside the panel; a swipe at screen centre would turn the 3D view.
+- swipe:
+    start: "50%,92%"
+    end: "50%,72%"
+- extendedWaitUntil:
+    visible:
+      id: floor-marble
+    timeout: 5000
 - tapOn:
     id: floor-marble
 - waitForAnimationToEnd

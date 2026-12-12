@@ -54,6 +54,10 @@ export const layoutSuggestions = (doc: LayoutDocument, max = 5): LayoutSuggestio
         if (!a.table && !b.table) {
           continue;
         }
+        // A column or partition beside a table is like a wall: not a squeeze.
+        if (findAsset(a.assetId)?.structural || findAsset(b.assetId)?.structural) {
+          continue;
+        }
         const gap = gapBetween(a, b);
         if (gap >= 0 && gap < COMFORT_GAP) {
           const name = (o: PlacedObject) => (o.table ? tableLabel(o.table) : findAsset(o.assetId)?.name ?? 'an item');

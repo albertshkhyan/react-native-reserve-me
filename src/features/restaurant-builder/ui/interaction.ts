@@ -26,6 +26,9 @@ import {
   addCombination,
   removeCombination,
   resizeRoom,
+  setWallHeight,
+  setObjectLength,
+  objectLength,
   addFloor,
   renameFloor,
   removeFloor,
@@ -682,6 +685,25 @@ export class BuilderInteraction {
     haptic.tick();
   }
 
+  /** Lengthens or shortens the selected partition by `steps` of its asset's step. */
+  changeLength(steps: number) {
+    const o = this.selected();
+    const length = o && objectLength(o);
+    const stretch = o && getAsset(o.assetId).stretch;
+    if (!o || length === undefined || !stretch) {
+      return;
+    }
+    const s = this.store.getState();
+    const result = setObjectLength(s.doc, o.id, length + steps * stretch.step, s.floorId);
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    this.store.commit(result.doc);
+    haptic.tick();
+  }
+
   duplicateSelected() {
     const o = this.selected();
     if (!o) {
@@ -781,6 +803,18 @@ export class BuilderInteraction {
     }
     this.store.commit(result.doc);
     this.scene?.frameRoom();
+    haptic.tick();
+  }
+
+  setCeilingHeight(height: number) {
+    const s = this.store.getState();
+    const result = setWallHeight(s.doc, s.floorId, height);
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    this.store.commit(result.doc);
     haptic.tick();
   }
 

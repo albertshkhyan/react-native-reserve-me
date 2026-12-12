@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   AssetDefinition,
   chairsForTable,
+  footprintOf,
   MaterialId,
   materialOf,
   PlacedObject,
@@ -180,14 +181,62 @@ const rug = (w: number, d: number, m: THREE.Material) => {
   return g;
 };
 
-/** Key that changes whenever an object's mesh must be rebuilt. */
-export const modelKey = (o: PlacedObject) =>
-  `${o.assetId}|${o.material ?? ''}|${o.table?.chairCount ?? 0}`;
+/** Plinth and capital of a column, in meters. */
+const COLUMN_BAND = 0.12;
 
-export const buildModel = (o: PlacedObject, asset: AssetDefinition): THREE.Group => {
+const column = (w: number, d: number, h: number, m: THREE.Material) => {
+  const g = new THREE.Group();
+  const band = box(w + 0.08, COLUMN_BAND, d + 0.08);
+  g.add(mesh(band, m, 0, COLUMN_BAND / 2, 0));
+  g.add(mesh(box(w, h - 2 * COLUMN_BAND, d), m, 0, h / 2, 0));
+  g.add(mesh(band, m, 0, h - COLUMN_BAND / 2, 0));
+  return g;
+};
+
+const roundColumn = (r: number, h: number, m: THREE.Material) => {
+  const g = new THREE.Group();
+  const band = cyl(r + 0.05, r + 0.05, COLUMN_BAND, 28);
+  g.add(mesh(band, m, 0, COLUMN_BAND / 2, 0));
+  g.add(mesh(cyl(r, r, h - 2 * COLUMN_BAND, 28), m, 0, h / 2, 0));
+  g.add(mesh(band, m, 0, h - COLUMN_BAND / 2, 0));
+  return g;
+};
+
+/**
+ * A straight partition along x. Glass gets a slim steel frame; solid panels
+ * get a capping rail (low) or a dark skirting (full height).
+ */
+const partition = (w: number, d: number, h: number, finish: MaterialId, full: boolean) => {
+  const g = new THREE.Group();
+  const m = surface(finish);
+  if (materialOf(finish).kind === 'glass') {
+    const frame = surface('blackSteel');
+    const rail = box(w, 0.04, d + 0.02);
+    const post = box(0.04, h, d + 0.02);
+    g.add(mesh(box(w - 0.08, h - 0.08, d * 0.4), m, 0, h / 2, 0));
+    g.add(mesh(rail, frame, 0, 0.02, 0), mesh(rail, frame, 0, h - 0.02, 0));
+    g.add(mesh(post, frame, -w / 2 + 0.02, h / 2, 0), mesh(post, frame, w / 2 - 0.02, h / 2, 0));
+    return g;
+  }
+  g.add(mesh(box(w, h, d), m, 0, h / 2, 0));
+  if (full) {
+    g.add(mesh(box(w + 0.01, 0.08, d + 0.02), surface('charcoal'), 0, 0.04, 0));
+  } else {
+    g.add(mesh(box(w + 0.02, 0.035, d + 0.04), surface(frameFor(finish)), 0, h + 0.0175, 0));
+  }
+  return g;
+};
+
+/** Key that changes whenever an object's mesh must be rebuilt. */
+export const modelKey = (o: PlacedObject, asset?: AssetDefinition, ceiling = 3) =>
+  `${o.assetId}|${o.material ?? ''}|${o.table?.chairCount ?? 0}|${o.length ?? ''}|${asset?.fullHeight ? ceiling : ''}`;
+
+/** `ceiling` is the room's wall height, used by full-height items (columns). */
+export const buildModel = (o: PlacedObject, asset: AssetDefinition, ceiling = 3): THREE.Group => {
   const finish = o.material ?? asset.defaultMaterial;
   const m = surface(finish);
-  const fp = asset.footprint;
+  const fp = footprintOf(asset, o);
+  const height = asset.fullHeight ? ceiling : asset.height;
   let g: THREE.Group;
   switch (asset.model) {
     case 'roundTable':
@@ -209,10 +258,19 @@ export const buildModel = (o: PlacedObject, asset: AssetDefinition): THREE.Group
     case 'rug':
       g = fp.shape === 'rect' ? rug(fp.width, fp.depth, m) : new THREE.Group();
       break;
+    case 'column':
+      g = fp.shape === 'rect' ? column(fp.width, fp.depth, height, m) : roundColumn(fp.radius, height, m);
+      break;
+    case 'roundColumn':
+      g = roundColumn(fp.shape === 'circle' ? fp.radius : 0.2, height, m);
+      break;
+    case 'partition':
+      g = fp.shape === 'rect' ? partition(fp.width, fp.depth, height, finish, !!asset.fullHeight) : new THREE.Group();
+      break;
     default:
       g = new THREE.Group();
   }
-  if (asset.model !== 'rug') {
+  if (asset.model !== 'rug' && asset.model !== 'partition') {
     // Soft contact shadow under the object; cheaper than shadow maps.
     const blob = new THREE.Mesh(
       geo('blob', () => new THREE.CircleGeometry(1, 40)),
@@ -264,7 +322,7 @@ export const overrideMaterials = (g: THREE.Object3D, m: THREE.Material) => {
 
 /** Radius of a circle that covers the object and its chairs (selection ring). */
 export const coverRadius = (asset: AssetDefinition, o: PlacedObject) => {
-  const fp = asset.footprint;
+  const fp = footprintOf(asset, o);
   const base = fp.shape === 'circle' ? fp.radius : Math.hypot(fp.width, fp.depth) / 2;
   return base + (asset.chairs && o.table && o.table.chairCount > 0 ? 0.55 : 0.12);
 };
