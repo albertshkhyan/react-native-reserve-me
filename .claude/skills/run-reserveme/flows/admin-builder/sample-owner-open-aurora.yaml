@@ -1,0 +1,19 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: dev-login-toggle
+- tapOn:
+    id: dev-login-admin@test.com
+- extendedWaitUntil:
+    visible:
+      id: overview-open-builder
+    timeout: 10000
+- tapOn:
+    id: overview-open-builder
+- extendedWaitUntil:
+    visible:
+      id: builder-screen
+    timeout: 10000
+- assertVisible:
+    id: layout-stats
+    text: ".*20 tables.*"

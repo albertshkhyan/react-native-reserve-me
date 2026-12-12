@@ -1,0 +1,38 @@
+# Search tab smoke: initial load, infinite scroll, query, filter modal.
+# Requires a logged-in app: run `driver.sh login` first.
+# Screenshots land in $OUT/maestro/search/takeScreenshot/.
+appId: org.reactjs.native.example.reserveme
+---
+# Maestro's XCTest runner backgrounds the app on start, so always (re)launch.
+# No clearState: that would wipe the seeded login.
+- launchApp
+# Tab buttons are labelled "Search, tab, 2 of 4" (React Navigation a11y label);
+# Maestro matches the full label as a regex, so plain "Search" never matches.
+- extendedWaitUntil:
+    visible: "Search, tab.*"
+    timeout: 30000
+- tapOn: "Search, tab.*"
+- assertVisible: "Search for restaurants"
+- takeScreenshot: search-1-opened
+# mock API delays every page by 1.5s
+- extendedWaitUntil:
+    notVisible: "No results found."
+    timeout: 1000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: search-2-results
+# drag to the end slowly-ish: page 2 should load via onEndReached
+- scroll
+- scroll
+- scroll
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: search-3-scrolled
+# query is debounced by 3s in Search/index.tsx
+- tapOn: "Search for restaurants"
+- inputText: "zzzz-no-match"
+- hideKeyboard
+- extendedWaitUntil:
+    visible: "No results found."
+    timeout: 10000
+- takeScreenshot: search-4-no-match

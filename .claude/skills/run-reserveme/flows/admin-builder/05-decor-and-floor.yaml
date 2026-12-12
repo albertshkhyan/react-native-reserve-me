@@ -1,0 +1,27 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: tray-tab-decor
+- tapOn:
+    id: tray-decor.plant
+- tapOn:
+    id: inspector-done
+- tapOn:
+    id: tray-decor.plant
+- tapOn:
+    id: inspector-done
+- tapOn:
+    id: tray-tab-lighting
+- tapOn:
+    id: tray-lighting.floorLamp
+- tapOn:
+    id: inspector-done
+- tapOn:
+    id: tray-lighting.floorLamp
+- tapOn:
+    id: inspector-done
+- tapOn:
+    id: panel-room
+- tapOn:
+    id: floor-marble
+- waitForAnimationToEnd

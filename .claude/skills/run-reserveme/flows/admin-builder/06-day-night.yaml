@@ -1,0 +1,5 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: time-of-day
+- waitForAnimationToEnd

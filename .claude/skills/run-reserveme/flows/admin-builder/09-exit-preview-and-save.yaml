@@ -1,0 +1,10 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: exit-preview
+- waitForAnimationToEnd
+- tapOn:
+    id: save-now
+- assertVisible:
+    id: save-state
+    text: "Saved"

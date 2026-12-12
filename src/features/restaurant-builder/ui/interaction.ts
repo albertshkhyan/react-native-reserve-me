@@ -1,0 +1,369 @@
+import { createContext, useContext } from 'react';
+import * as Haptics from 'expo-haptics';
+import {
+  getAsset,
+  maxChairs,
+  addObject,
+  deleteObject,
+  duplicateObject,
+  findFreeSpot,
+  getFloor,
+  makeObject,
+  rotateObject,
+  setChairCount,
+  setFloorMaterial,
+  setTimeOfDay,
+  transformObject,
+  degToRad,
+  checkPlacement,
+  snapPosition,
+  MaterialId,
+  PlacedObject,
+  PlacementCheck,
+  Vec2,
+} from '@features/layout-engine';
+import { SceneController } from '../render/SceneController';
+import { BuilderStore } from '../state/builderStore';
+
+const haptic = {
+  tick: () => Haptics.selectionAsync().catch(() => {}),
+  place: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}),
+  refuse: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {}),
+};
+
+export type Notice = { text: string; tone: 'info' | 'warning' | 'error' };
+
+interface DragSession {
+  kind: 'move' | 'new';
+  object: PlacedObject;
+  /** Offset from the finger's floor point to the object centre. */
+  offset: Vec2;
+  candidate: PlacedObject;
+  check: PlacementCheck;
+}
+
+/**
+ * Editor actions shared by the viewport gestures and the panels. It talks to
+ * the scene imperatively (ghost, hidden object) so a drag re-renders React
+ * only when the placement verdict changes, never per finger move.
+ */
+export class BuilderInteraction {
+  scene: SceneController | null = null;
+  /** Window-space rectangle of the 3D viewport and the top of the bottom panel. */
+  viewport = { x: 0, y: 0, width: 1, height: 1 };
+  panelTop = Infinity;
+  /**
+   * Re-reads the window rectangles above. Layout-time measurements can be taken
+   * mid screen transition (the iOS push slides in from the right), so tray drags
+   * measure again when they start.
+   */
+  private measurers = new Set<() => void>();
+
+  addMeasurer(measure: () => void) {
+    this.measurers.add(measure);
+    return () => {
+      this.measurers.delete(measure);
+    };
+  }
+
+  remeasure() {
+    this.measurers.forEach(m => m());
+  }
+  private drag: DragSession | null = null;
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(readonly store: BuilderStore, private onNotice: (n: Notice | null) => void) {}
+
+  private get floor() {
+    const s = this.store.getState();
+    return getFloor(s.doc, s.floorId);
+  }
+
+  notify(text: string, tone: Notice['tone'] = 'info') {
+    this.onNotice({ text, tone });
+    if (this.noticeTimer) {
+      clearTimeout(this.noticeTimer);
+    }
+    this.noticeTimer = setTimeout(() => this.onNotice(null), 2400);
+  }
+
+  get editing() {
+    return this.store.getState().mode === 'edit';
+  }
+
+  // ----- selection / taps ----------------------------------------------------
+
+  tap(x: number, y: number) {
+    const id = this.scene?.pick(x, y) ?? null;
+    const s = this.store.getState();
+    if (s.mode === 'preview') {
+      const o = id ? this.floor.objects.find(ob => ob.id === id) : undefined;
+      this.store.set({ previewTableId: o?.table ? o.id : null });
+      return;
+    }
+    if (id !== s.selectedId) {
+      this.store.set({ selectedId: id });
+      if (id) {
+        haptic.tick();
+      }
+    }
+  }
+
+  // ----- dragging ------------------------------------------------------------
+
+  private label(check: PlacementCheck) {
+    if (check.validity === 'valid') {
+      return 'Fits here';
+    }
+    return check.reason ?? (check.validity === 'invalid' ? 'Does not fit' : 'Tight');
+  }
+
+  private updateDrag(floorPoint: Vec2 | null, overPanel: boolean) {
+    const d = this.drag;
+    if (!d || !this.scene) {
+      return;
+    }
+    if (!floorPoint || overPanel) {
+      this.scene.setGhost(null);
+      if (this.store.getState().feedback?.label !== 'Release to cancel') {
+        this.store.set({
+          feedback: { validity: 'invalid', conflicts: [], label: 'Release to cancel' },
+        });
+      }
+      d.check = { validity: 'invalid', conflicts: [], reason: 'cancel' };
+      return;
+    }
+    const position = snapPosition({ x: floorPoint.x + d.offset.x, z: floorPoint.z + d.offset.z });
+    const moved =
+      position.x !== d.candidate.position.x || position.z !== d.candidate.position.z;
+    const candidate = moved ? { ...d.candidate, position } : d.candidate;
+    const check = moved || d.check.reason === 'cancel' ? checkPlacement(this.floor, candidate) : d.check;
+    const verdictChanged =
+      check.validity !== d.check.validity || check.reason !== d.check.reason;
+    d.candidate = candidate;
+    d.check = check;
+    this.scene.setGhost(candidate, check.validity);
+    if (verdictChanged) {
+      this.store.set({ feedback: { ...check, label: this.label(check) } });
+      if (check.validity === 'invalid') {
+        haptic.tick();
+      }
+    }
+  }
+
+  /** Starts moving the selected object if the touch is on it. */
+  beginMove(x: number, y: number): boolean {
+    const s = this.store.getState();
+    if (!this.scene || s.mode !== 'edit' || !s.selectedId) {
+      return false;
+    }
+    if (this.scene.pick(x, y) !== s.selectedId) {
+      return false;
+    }
+    const object = this.floor.objects.find(o => o.id === s.selectedId);
+    const p = this.scene.floorPoint(x, y);
+    if (!object || !p) {
+      return false;
+    }
+    this.drag = {
+      kind: 'move',
+      object,
+      offset: { x: object.position.x - p.x, z: object.position.z - p.z },
+      candidate: object,
+      check: checkPlacement(this.floor, object),
+    };
+    this.scene.setHidden(object.id);
+    this.scene.setGhost(object, this.drag.check.validity);
+    this.store.set({ feedback: { ...this.drag.check, label: this.label(this.drag.check) } });
+    haptic.tick();
+    return true;
+  }
+
+  moveTo(x: number, y: number) {
+    this.updateDrag(this.scene?.floorPoint(x, y) ?? null, false);
+  }
+
+  /** Starts dragging a new item out of the asset tray. */
+  beginNew(assetId: string) {
+    if (!this.scene || !this.editing) {
+      return;
+    }
+    this.remeasure();
+    const s = this.store.getState();
+    const object = makeObject(s.doc, assetId, this.scene.cameraTarget);
+    this.drag = {
+      kind: 'new',
+      object,
+      offset: { x: 0, z: 0 },
+      candidate: object,
+      check: { validity: 'invalid', conflicts: [], reason: 'cancel' },
+    };
+    this.store.set({ selectedId: null });
+    haptic.tick();
+  }
+
+  /** Tray drags report window coordinates. */
+  moveNewTo(absX: number, absY: number) {
+    const v = this.viewport;
+    const overPanel = absY >= this.panelTop;
+    this.updateDrag(this.scene?.floorPoint(absX - v.x, absY - v.y) ?? null, overPanel);
+  }
+
+  endDrag(cancelled = false) {
+    const d = this.drag;
+    this.drag = null;
+    if (!d || !this.scene) {
+      return;
+    }
+    this.scene.setGhost(null);
+    this.scene.setHidden(null);
+    this.store.set({ feedback: null });
+    const s = this.store.getState();
+    if (cancelled || d.check.reason === 'cancel') {
+      return;
+    }
+    if (d.check.validity === 'invalid') {
+      haptic.refuse();
+      this.notify(`${d.check.reason ?? 'Does not fit'} — not placed`, 'error');
+      return;
+    }
+    if (d.kind === 'new') {
+      this.store.commit(addObject(s.doc, d.candidate, s.floorId), { selectedId: d.candidate.id });
+    } else if (
+      d.candidate.position.x !== d.object.position.x ||
+      d.candidate.position.z !== d.object.position.z
+    ) {
+      // The whole drag is one undoable step.
+      this.store.commit(
+        transformObject(s.doc, d.object.id, d.candidate.position, d.candidate.rotation, s.floorId),
+      );
+    }
+    haptic.place();
+  }
+
+  get dragging() {
+    return this.drag !== null;
+  }
+
+  // ----- panel actions ---------------------------------------------------------
+
+  /** Tap on a tray item: place at the nearest free spot to the view centre. */
+  placeAtCenter(assetId: string) {
+    if (!this.scene) {
+      return;
+    }
+    const s = this.store.getState();
+    const object = makeObject(s.doc, assetId, this.scene.cameraTarget);
+    const spot = findFreeSpot(this.floor, object, this.scene.cameraTarget);
+    if (!spot) {
+      haptic.refuse();
+      this.notify('No free space left for this item', 'error');
+      return;
+    }
+    this.store.commit(addObject(s.doc, { ...object, position: spot }, s.floorId), {
+      selectedId: object.id,
+    });
+    haptic.place();
+  }
+
+  private selected() {
+    const s = this.store.getState();
+    return s.selectedId ? this.floor.objects.find(o => o.id === s.selectedId) : undefined;
+  }
+
+  rotateSelected(direction: 1 | -1) {
+    const o = this.selected();
+    if (!o) {
+      return;
+    }
+    const s = this.store.getState();
+    const step = degToRad(getAsset(o.assetId).rotationStep);
+    const next = rotateObject(s.doc, o.id, o.rotation + direction * step, s.floorId);
+    const moved = getFloor(next, s.floorId).objects.find(x => x.id === o.id)!;
+    if (checkPlacement(getFloor(next, s.floorId), moved).validity === 'invalid') {
+      haptic.refuse();
+      this.notify('No room to rotate here', 'error');
+      return;
+    }
+    this.store.commit(next);
+    haptic.tick();
+  }
+
+  changeChairs(delta: number) {
+    const o = this.selected();
+    if (!o?.table) {
+      return;
+    }
+    const asset = getAsset(o.assetId);
+    const target = o.table.chairCount + delta;
+    if (target > maxChairs(asset) || target < (asset.chairs?.min ?? 0)) {
+      haptic.refuse();
+      this.notify(
+        delta > 0 ? `This table seats at most ${maxChairs(asset)}` : 'At least one chair stays',
+        'warning',
+      );
+      return;
+    }
+    const s = this.store.getState();
+    const next = setChairCount(s.doc, o.id, target, s.floorId);
+    const changed = getFloor(next, s.floorId).objects.find(x => x.id === o.id)!;
+    if (checkPlacement(getFloor(next, s.floorId), changed).validity === 'invalid') {
+      haptic.refuse();
+      this.notify('No room for another chair here', 'error');
+      return;
+    }
+    this.store.commit(next);
+    haptic.tick();
+  }
+
+  duplicateSelected() {
+    const o = this.selected();
+    if (!o) {
+      return;
+    }
+    const s = this.store.getState();
+    const result = duplicateObject(s.doc, o.id, s.floorId);
+    if (!result) {
+      haptic.refuse();
+      this.notify('No free space nearby to duplicate', 'error');
+      return;
+    }
+    this.store.commit(result.doc, { selectedId: result.id });
+    haptic.place();
+  }
+
+  deleteSelected() {
+    const o = this.selected();
+    if (!o) {
+      return;
+    }
+    const s = this.store.getState();
+    this.store.commit(deleteObject(s.doc, o.id, s.floorId), { selectedId: null });
+    this.notify(`${getAsset(o.assetId).name} removed — Undo to restore`);
+  }
+
+  setFloorMaterial(material: MaterialId) {
+    const s = this.store.getState();
+    if (getFloor(s.doc, s.floorId).room.floorMaterial !== material) {
+      this.store.commit(setFloorMaterial(s.doc, material, s.floorId));
+      haptic.tick();
+    }
+  }
+
+  toggleTimeOfDay() {
+    const s = this.store.getState();
+    this.store.commit(
+      setTimeOfDay(s.doc, s.doc.environment.timeOfDay === 'day' ? 'night' : 'day'),
+    );
+  }
+}
+
+export const InteractionContext = createContext<BuilderInteraction | null>(null);
+
+export const useInteraction = () => {
+  const ctx = useContext(InteractionContext);
+  if (!ctx) {
+    throw new Error('useInteraction outside the builder');
+  }
+  return ctx;
+};

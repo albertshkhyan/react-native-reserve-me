@@ -1,0 +1,42 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: dev-login-toggle
+- tapOn:
+    id: dev-login-new-admin@test.com
+- extendedWaitUntil:
+    visible:
+      id: intro
+    timeout: 8000
+# The intro slides up as a modal; iOS drops taps during that transition.
+- waitForAnimationToEnd
+- takeScreenshot: a1-intro
+- tapOn:
+    id: intro-next
+- tapOn:
+    id: intro-next
+- takeScreenshot: a2-intro3
+- tapOn:
+    id: intro-next
+- extendedWaitUntil:
+    visible:
+      id: create-restaurant
+    timeout: 5000
+- tapOn:
+    id: name-input
+- inputText: "Harbour Kitchen"
+# Tap outside the field to close the keyboard. hideKeyboard presses Back on
+# Android when no soft keyboard is up, which would leave this screen.
+- tapOn: "Cuisine"
+- takeScreenshot: a3-create
+- scrollUntilVisible:
+    element:
+      id: create-submit
+- tapOn:
+    id: create-submit
+- extendedWaitUntil:
+    visible:
+      id: builder-screen
+    timeout: 8000
+- waitForAnimationToEnd
+- takeScreenshot: a4-builder-empty

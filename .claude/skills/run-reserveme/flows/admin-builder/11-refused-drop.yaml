@@ -1,0 +1,16 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: inspector-done
+- swipe:
+    start: "68%,86%"
+    end: "25%,55%"   # onto the table segment 10 just placed: must be refused
+    duration: 1800
+# The notice shows for 2.4 s; look for it straight away (slow devices).
+- extendedWaitUntil:
+    visible:
+      id: builder-notice
+    timeout: 4000
+- assertVisible:
+    id: layout-stats
+    text: "3 tables.*"

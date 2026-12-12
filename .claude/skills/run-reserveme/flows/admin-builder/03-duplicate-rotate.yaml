@@ -1,0 +1,11 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: duplicate
+- tapOn:
+    id: rotate-left
+- tapOn:
+    id: rotate-left
+- tapOn:
+    id: rotate-left
+- waitForAnimationToEnd

@@ -1,0 +1,96 @@
+import { AssetDefinition, findAsset } from '../assets/registry';
+import { chairsForTable } from './chairs';
+import { Bounds, Shape, placeFootprint, separation, shapeInsideBounds } from './geometry';
+import { Floor, PlacedObject, PlacementCheck, RoomSpec } from './types';
+
+/** Radius of a chair's collision circle, in meters. */
+export const CHAIR_RADIUS = 0.24;
+
+/**
+ * Gap under which two objects are flagged as crowded. This is a layout hint
+ * for comfortable movement, not a building-code, fire-safety or accessibility
+ * rule: those depend on local regulations and need a qualified review.
+ */
+export const COMFORT_GAP = 0.6;
+
+export const roomBounds = (room: RoomSpec): Bounds => ({
+  minX: -room.width / 2,
+  maxX: room.width / 2,
+  minZ: -room.length / 2,
+  maxZ: room.length / 2,
+});
+
+/** Every collision shape of an object: the object itself plus its chairs. */
+export const objectShapes = (
+  object: PlacedObject,
+  asset: AssetDefinition = findAsset(object.assetId)!,
+): Shape[] => {
+  const shapes = [placeFootprint(asset.footprint, object.position, object.rotation)];
+  if (asset.chairs && object.table) {
+    for (const chair of chairsForTable(object, asset)) {
+      shapes.push({ kind: 'circle', center: chair.position, radius: CHAIR_RADIUS });
+    }
+  }
+  return shapes;
+};
+
+const minSeparation = (a: Shape[], b: Shape[]) => {
+  let best = Infinity;
+  for (const sa of a) {
+    for (const sb of b) {
+      best = Math.min(best, separation(sa, sb));
+    }
+  }
+  return best;
+};
+
+/**
+ * Checks where `candidate` would sit on `floor`. Objects with the same id are
+ * ignored, so a moving object never collides with its old self.
+ */
+export const checkPlacement = (
+  floor: Floor,
+  candidate: PlacedObject,
+): PlacementCheck => {
+  const asset = findAsset(candidate.assetId);
+  if (!asset) {
+    return { validity: 'invalid', reason: 'Unknown item', conflicts: [] };
+  }
+  const shapes = objectShapes(candidate, asset);
+  const bounds = roomBounds(floor.room);
+  if (!shapes.every(s => shapeInsideBounds(s, bounds))) {
+    return { validity: 'invalid', reason: 'Outside the room', conflicts: [] };
+  }
+  if (!asset.collides) {
+    return { validity: 'valid', conflicts: [] };
+  }
+
+  const collisions: string[] = [];
+  const crowded: string[] = [];
+  for (const other of floor.objects) {
+    if (other.id === candidate.id) {
+      continue;
+    }
+    const otherAsset = findAsset(other.assetId);
+    if (!otherAsset || !otherAsset.collides) {
+      continue;
+    }
+    const gap = minSeparation(shapes, objectShapes(other, otherAsset));
+    if (gap < -1e-6) {
+      collisions.push(other.id);
+    } else if (gap < COMFORT_GAP) {
+      crowded.push(other.id);
+    }
+  }
+  if (collisions.length) {
+    return { validity: 'invalid', reason: 'Overlaps another item', conflicts: collisions };
+  }
+  if (crowded.length) {
+    return {
+      validity: 'warning',
+      reason: `Less than ${COMFORT_GAP} m to walk between items`,
+      conflicts: crowded,
+    };
+  }
+  return { validity: 'valid', conflicts: [] };
+};

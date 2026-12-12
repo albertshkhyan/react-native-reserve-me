@@ -1,0 +1,670 @@
+import * as THREE from 'three';
+import {
+  findAsset,
+  MATERIALS,
+  Floor,
+  PlacedObject,
+  PlacementValidity,
+  TimeOfDay,
+  Vec2,
+} from '@features/layout-engine';
+import { buildModel, coverRadius, modelKey, overrideMaterials, setShadeGlow } from './models';
+
+/**
+ * Owns the three.js scene for the builder. It is driven imperatively from
+ * the editor store (never through React state), renders only when something
+ * changed, and keeps no copy of the layout beyond what it needs to diff.
+ */
+
+type GL = WebGLRenderingContext & { endFrameEXP(): void };
+
+export const VALIDITY_COLORS: Record<PlacementValidity | 'selected', string> = {
+  valid: '#34C77B',
+  warning: '#F5A524',
+  invalid: '#F04438',
+  selected: '#3D8BFF',
+};
+
+const SKY = { day: '#E6E1D8', night: '#0E1320' } as const;
+const MAX_DISTANCE = 70;
+/**
+ * After a change the scene is drawn for a couple of frames, then the loop
+ * idles (render on demand) to save battery.
+ */
+const SETTLE_FRAMES = 2;
+
+interface Entry {
+  key: string;
+  group: THREE.Group;
+}
+
+export interface CameraPose {
+  target: Vec2;
+  yaw: number;
+  pitch: number;
+  distance: number;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+let glowTex: THREE.DataTexture | null = null;
+/** Soft radial falloff, generated once (no image asset needed). */
+const glowTexture = () => {
+  if (!glowTex) {
+    const n = 64;
+    const data = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const d = Math.hypot(x - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2);
+        const v = Math.max(0, 1 - d);
+        const a = Math.round(255 * v * v * 0.85);
+        const i = (y * n + x) * 4;
+        data[i] = data[i + 1] = data[i + 2] = 255;
+        data[i + 3] = a;
+      }
+    }
+    glowTex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+    glowTex.needsUpdate = true;
+  }
+  return glowTex;
+};
+
+export class SceneController {
+  readonly renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera: THREE.PerspectiveCamera;
+  private raycaster = new THREE.Raycaster();
+  private objectsRoot = new THREE.Group();
+  private entries = new Map<string, Entry>();
+  private roomGroup = new THREE.Group();
+  private walls: { mesh: THREE.Mesh; normal: THREE.Vector3; height: number }[] = [];
+  private grid?: THREE.LineSegments;
+  private floorMesh?: THREE.Mesh;
+  private roomKey = '';
+  private hemi = new THREE.HemisphereLight('#FFFFFF', '#B9A98F', 0.95);
+  private sun = new THREE.DirectionalLight('#FFF4E0', 2.0);
+  private lampGlows: THREE.Mesh[] = [];
+  private selectionRing: THREE.Mesh;
+  private ghost: { key: string; group: THREE.Group; ring: THREE.Mesh } | null = null;
+  private ghostMaterials: Record<PlacementValidity, THREE.Material>;
+  private hiddenId: string | null = null;
+  private selectedId: string | null = null;
+  private floor: Floor | null = null;
+  private timeOfDay: TimeOfDay = 'day';
+  private preview = false;
+
+  // Camera rig: `pose` is where the camera is, `goal` where it is heading.
+  private pose: CameraPose = { target: { x: 0, z: 0 }, yaw: 0.6, pitch: 0.85, distance: 22 };
+  private goal: CameraPose = { target: { x: 0, z: 0 }, yaw: 0.6, pitch: 0.85, distance: 22 };
+  private reduceMotion = false;
+  /** Edit-mode camera saved on entering guest preview, restored on leaving it. */
+  private editGoal: CameraPose | null = null;
+
+  /** Frames still to draw before the loop idles. */
+  private pendingFrames = SETTLE_FRAMES;
+  private raf = 0;
+  private lastTick = 0;
+  private disposed = false;
+  private viewSize = { width: 1, height: 1 };
+
+  /** Rolling render statistics, read by the performance overlay and logs. */
+  /** Called once, after the first frame reached the screen. */
+  onFirstFrame?: () => void;
+
+  readonly stats = {
+    frames: 0,
+    firstFrameMs: 0,
+    renderMsTotal: 0,
+    lastFrameAt: 0,
+    intervals: [] as number[],
+    /** GPU wait per frame (ms), filled by probeGpu(). */
+    gpuSamples: [] as number[],
+  };
+
+  private probeFrames = 0;
+
+  /** Measures the next `frames` frames' GPU time (development only). */
+  probeGpu(frames = 10) {
+    this.stats.gpuSamples = [];
+    this.probeFrames = frames;
+    for (let i = 0; i < frames; i++) {
+      setTimeout(() => this.invalidate(), i * 120);
+    }
+  }
+
+  constructor(private gl: GL, viewWidth: number, viewHeight: number) {
+    const canvas = {
+      width: gl.drawingBufferWidth,
+      height: gl.drawingBufferHeight,
+      style: {},
+      clientWidth: gl.drawingBufferWidth,
+      clientHeight: gl.drawingBufferHeight,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getContext: () => gl,
+    } as unknown as HTMLCanvasElement;
+    this.renderer = new THREE.WebGLRenderer({ canvas, context: gl as any, antialias: false });
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight, false);
+    // Shadow maps render incorrectly on expo-gl 13 here (the whole floor reads
+    // as shadowed), so objects use contact-shadow discs instead (see models.ts).
+    this.renderer.shadowMap.enabled = false;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1;
+
+    this.viewSize = { width: viewWidth, height: viewHeight };
+    this.camera = new THREE.PerspectiveCamera(42, viewWidth / viewHeight, 0.1, 300);
+
+    this.sun.castShadow = false;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.bias = -0.0005;
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.roomGroup, this.objectsRoot);
+
+    this.selectionRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.92, 1, 64),
+      new THREE.MeshBasicMaterial({
+        color: VALIDITY_COLORS.selected,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      }),
+    );
+    this.selectionRing.rotation.x = -Math.PI / 2;
+    this.selectionRing.position.y = 0.012;
+    this.selectionRing.visible = false;
+    this.scene.add(this.selectionRing);
+
+    const ghostMat = (c: string) =>
+      new THREE.MeshLambertMaterial({
+        color: c,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+      });
+    this.ghostMaterials = {
+      valid: ghostMat(VALIDITY_COLORS.valid),
+      warning: ghostMat(VALIDITY_COLORS.warning),
+      invalid: ghostMat(VALIDITY_COLORS.invalid),
+    };
+
+    this.loop = this.loop.bind(this);
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  // ----- lifecycle -------------------------------------------------------
+
+  dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.renderer.dispose();
+  }
+
+  setViewSize(width: number, height: number) {
+    this.viewSize = { width, height };
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.invalidate();
+  }
+
+  setReduceMotion(reduce: boolean) {
+    this.reduceMotion = reduce;
+  }
+
+  invalidate() {
+    this.pendingFrames = SETTLE_FRAMES;
+  }
+
+  // ----- layout sync -----------------------------------------------------
+
+  /** Diffs the floor into the scene. Cheap when little changed. */
+  setFloor(floor: Floor) {
+    this.floor = floor;
+    this.syncRoom(floor);
+    const seen = new Set<string>();
+    for (const o of floor.objects) {
+      seen.add(o.id);
+      const asset = findAsset(o.assetId);
+      if (!asset) {
+        continue;
+      }
+      const key = modelKey(o);
+      let entry = this.entries.get(o.id);
+      if (!entry || entry.key !== key) {
+        if (entry) {
+          this.objectsRoot.remove(entry.group);
+        }
+        const group = buildModel(o, asset);
+        group.userData.objectId = o.id;
+        entry = { key, group };
+        this.entries.set(o.id, entry);
+        this.objectsRoot.add(group);
+      }
+      entry.group.position.set(o.position.x, 0, o.position.z);
+      entry.group.rotation.y = o.rotation;
+      entry.group.visible = o.id !== this.hiddenId;
+    }
+    for (const [id, entry] of this.entries) {
+      if (!seen.has(id)) {
+        this.objectsRoot.remove(entry.group);
+        this.entries.delete(id);
+      }
+    }
+    this.syncLamps();
+    this.syncSelection();
+    this.invalidate();
+  }
+
+  private syncRoom(floor: Floor) {
+    const r = floor.room;
+    const key = `${r.width}|${r.length}|${r.wallHeight}|${r.floorMaterial}|${r.wallMaterial}`;
+    if (key === this.roomKey) {
+      return;
+    }
+    const sizeChanged = !this.roomKey.startsWith(`${r.width}|${r.length}|`);
+    this.roomKey = key;
+    this.roomGroup.clear();
+    this.walls = [];
+
+    const fm = MATERIALS[r.floorMaterial];
+    this.floorMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(r.width, 0.1, r.length),
+      new THREE.MeshLambertMaterial({ color: fm.color }),
+    );
+    this.floorMesh.position.y = -0.05;
+    this.floorMesh.receiveShadow = true;
+    this.roomGroup.add(this.floorMesh);
+
+    // 1 m grid, drawn just above the floor.
+    const pts: number[] = [];
+    const hw = r.width / 2;
+    const hl = r.length / 2;
+    for (let x = -Math.floor(hw); x <= hw; x++) {
+      pts.push(x, 0.004, -hl, x, 0.004, hl);
+    }
+    for (let z = -Math.floor(hl); z <= hl; z++) {
+      pts.push(-hw, 0.004, z, hw, 0.004, z);
+    }
+    const gridGeo = new THREE.BufferGeometry();
+    gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    this.grid = new THREE.LineSegments(
+      gridGeo,
+      new THREE.LineBasicMaterial({ color: '#000000', transparent: true, opacity: 0.12 }),
+    );
+    this.grid.visible = !this.preview;
+    this.roomGroup.add(this.grid);
+
+    const wm = MATERIALS[r.wallMaterial];
+    const wallMat = new THREE.MeshLambertMaterial({ color: wm.color });
+    const t = 0.15;
+    const h = r.wallHeight;
+    const specs: [number, number, number, number, THREE.Vector3][] = [
+      [r.width + t * 2, 0, -hl - t / 2, t, new THREE.Vector3(0, 0, -1)],
+      [r.width + t * 2, 0, hl + t / 2, t, new THREE.Vector3(0, 0, 1)],
+      [t, -hw - t / 2, 0, r.length, new THREE.Vector3(-1, 0, 0)],
+      [t, hw + t / 2, 0, r.length, new THREE.Vector3(1, 0, 0)],
+    ];
+    for (const [w, x, z, d, normal] of specs) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 1, d), wallMat);
+      wall.position.set(x, h / 2, z);
+      wall.scale.y = h;
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      this.roomGroup.add(wall);
+      this.walls.push({ mesh: wall, normal, height: h });
+    }
+
+    const span = Math.max(r.width, r.length) / 2 + 3;
+    const cam = this.sun.shadow.camera;
+    cam.left = -span;
+    cam.right = span;
+    cam.top = span;
+    cam.bottom = -span;
+    cam.near = 1;
+    cam.far = 80;
+    cam.updateProjectionMatrix();
+    this.sun.position.set(r.width * 0.4, 18, r.length * 0.25);
+    this.sun.target.position.set(0, 0, 0);
+
+    if (sizeChanged) {
+      this.frameRoom(false);
+    }
+    this.applyEnvironment();
+  }
+
+  setTimeOfDay(t: TimeOfDay) {
+        if (t !== this.timeOfDay) {
+      this.timeOfDay = t;
+      this.applyEnvironment();
+      this.syncLamps();
+      this.invalidate();
+    }
+  }
+
+  private applyEnvironment() {
+    const night = this.timeOfDay === 'night';
+    this.scene.background = new THREE.Color(SKY[this.timeOfDay]);
+    this.hemi.color.set(night ? '#6F7FA8' : '#FFFFFF');
+    this.hemi.groundColor.set(night ? '#1A1A22' : '#B9A98F');
+    this.hemi.intensity = night ? 0.3 : 0.95;
+    this.sun.color.set(night ? '#8FA2D6' : '#FFF4E0');
+    this.sun.intensity = night ? 0.2 : 1.2;
+    setShadeGlow(night);
+  }
+
+  /**
+   * At night each floor lamp throws a warm pool of light on the floor. Real
+   * point lights cost ~270 ms per frame on the simulator at full resolution
+   * (measured), so the pool is an additive textured disc instead.
+   */
+  private syncLamps() {
+    const lamps =
+      this.timeOfDay === 'night' && this.floor
+        ? this.floor.objects.filter(o => findAsset(o.assetId)?.light)
+        : [];
+    while (this.lampGlows.length < lamps.length) {
+      const glow = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshBasicMaterial({
+          map: glowTexture(),
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      glow.rotation.x = -Math.PI / 2;
+      glow.renderOrder = 1;
+      this.scene.add(glow);
+      this.lampGlows.push(glow);
+    }
+    this.lampGlows.forEach((glow, i) => {
+      const lamp = lamps[i];
+      glow.visible = !!lamp;
+      if (lamp) {
+        const def = findAsset(lamp.assetId)!.light!;
+        (glow.material as THREE.MeshBasicMaterial).color.set(def.color);
+        glow.scale.setScalar(def.intensity * 2.4);
+        glow.position.set(lamp.position.x, 0.008, lamp.position.z);
+      }
+    });
+  }
+
+  setSelected(id: string | null) {
+    this.selectedId = id;
+    this.syncSelection();
+    this.invalidate();
+  }
+
+  private syncSelection() {
+    const o = this.selectedId && this.floor?.objects.find(x => x.id === this.selectedId);
+    const asset = o ? findAsset(o.assetId) : undefined;
+    if (!o || !asset || this.preview || o.id === this.hiddenId) {
+      this.selectionRing.visible = false;
+      return;
+    }
+    this.selectionRing.visible = true;
+    this.selectionRing.position.x = o.position.x;
+    this.selectionRing.position.z = o.position.z;
+    this.selectionRing.scale.setScalar(coverRadius(asset, o));
+  }
+
+  /** Hides the real object while its ghost is being dragged. */
+  setHidden(id: string | null) {
+    this.hiddenId = id;
+    for (const [oid, e] of this.entries) {
+      e.group.visible = oid !== id;
+    }
+    this.syncSelection();
+    this.invalidate();
+  }
+
+  setGhost(candidate: PlacedObject | null, validity: PlacementValidity = 'valid') {
+    if (!candidate) {
+      if (this.ghost) {
+        this.scene.remove(this.ghost.group, this.ghost.ring);
+        this.ghost = null;
+        this.invalidate();
+      }
+      return;
+    }
+    const asset = findAsset(candidate.assetId);
+    if (!asset) {
+      return;
+    }
+    const key = modelKey(candidate);
+    if (!this.ghost || this.ghost.key !== key) {
+      if (this.ghost) {
+        this.scene.remove(this.ghost.group, this.ghost.ring);
+      }
+      const group = buildModel(candidate, asset);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.9, 1, 64),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.014;
+      ring.scale.setScalar(coverRadius(asset, candidate));
+      this.scene.add(group, ring);
+      this.ghost = { key, group, ring };
+    }
+    overrideMaterials(this.ghost.group, this.ghostMaterials[validity]);
+    (this.ghost.ring.material as THREE.MeshBasicMaterial).color.set(VALIDITY_COLORS[validity]);
+    this.ghost.group.position.set(candidate.position.x, 0.02, candidate.position.z);
+    this.ghost.group.rotation.y = candidate.rotation;
+    this.ghost.ring.position.x = candidate.position.x;
+    this.ghost.ring.position.z = candidate.position.z;
+    this.invalidate();
+  }
+
+  setPreview(preview: boolean) {
+    if (preview === this.preview) {
+      return;
+    }
+    this.preview = preview;
+    if (this.grid) {
+      this.grid.visible = !preview;
+    }
+    this.syncSelection();
+    // Guests see the room lower and closer, like walking in. Leaving the
+    // preview returns the owner to exactly the view they were editing from.
+    if (preview) {
+      this.editGoal = { ...this.goal, target: { ...this.goal.target } };
+      this.goal = { ...this.goal, pitch: 0.42, distance: Math.min(this.goal.distance, 13) };
+    } else {
+      this.goal = this.editGoal ?? { ...this.goal, pitch: 0.95 };
+      this.editGoal = null;
+    }
+    this.invalidate();
+  }
+
+  // ----- camera ------------------------------------------------------------
+
+  /** Points the camera at the whole room. */
+  frameRoom(animate = true) {
+    const r = this.floor?.room;
+    const span = r ? Math.hypot(r.width, r.length) : 25;
+    // Fit the room's diagonal into the narrower of the two fields of view.
+    const vHalf = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const hHalf = Math.atan(Math.tan(vHalf) * this.camera.aspect);
+    const fit = span / 2 / Math.tan(Math.min(vHalf, hHalf));
+    this.goal = {
+      target: { x: 0, z: 0 },
+      yaw: 0.6,
+      pitch: this.preview ? 0.42 : 0.95,
+      distance: clamp(fit * 0.6, 6, MAX_DISTANCE),
+    };
+    if (!animate) {
+      this.pose = { ...this.goal, target: { ...this.goal.target } };
+    }
+    this.invalidate();
+  }
+
+  orbit(dxPoints: number, dyPoints: number) {
+    this.goal.yaw -= dxPoints * 0.008;
+    this.goal.pitch = clamp(this.goal.pitch + dyPoints * 0.006, 0.22, 1.42);
+    this.invalidate();
+  }
+
+  zoom(scale: number) {
+    this.goal.distance = clamp(this.goal.distance / scale, 4, MAX_DISTANCE);
+    this.invalidate();
+  }
+
+  /** Moves the look-at point so the floor follows the fingers. */
+  pan(dxPoints: number, dyPoints: number) {
+    const g = this.goal;
+    // Meters per screen point at the target distance.
+    const k = (2 * g.distance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) /
+      Math.max(1, this.viewSize.height);
+    const along = k / Math.max(0.35, Math.sin(g.pitch)); // ground is foreshortened
+    const right = { x: Math.cos(g.yaw), z: -Math.sin(g.yaw) };
+    const forward = { x: -Math.sin(g.yaw), z: -Math.cos(g.yaw) };
+    const r = this.floor?.room;
+    const hw = r ? r.width / 2 : 10;
+    const hl = r ? r.length / 2 : 10;
+    g.target = {
+      x: clamp(g.target.x - right.x * dxPoints * k + forward.x * dyPoints * along, -hw, hw),
+      z: clamp(g.target.z - right.z * dxPoints * k + forward.z * dyPoints * along, -hl, hl),
+    };
+    this.invalidate();
+  }
+
+  get cameraTarget(): Vec2 {
+    return { ...this.goal.target };
+  }
+
+  private applyCamera() {
+    const p = this.pose;
+    const cp = Math.cos(p.pitch);
+    this.camera.position.set(
+      p.target.x + Math.sin(p.yaw) * cp * p.distance,
+      Math.sin(p.pitch) * p.distance,
+      p.target.z + Math.cos(p.yaw) * cp * p.distance,
+    );
+    this.camera.lookAt(p.target.x, 0, p.target.z);
+    this.camera.updateMatrixWorld();
+
+    // Cutaway: walls between the camera and the room drop to a low stub.
+    const eye = this.camera.position;
+    for (const w of this.walls) {
+      const toward = w.normal.x * (eye.x - w.mesh.position.x) + w.normal.z * (eye.z - w.mesh.position.z);
+      const h = toward > 0 ? 0.12 : w.height;
+      w.mesh.scale.y = h;
+      w.mesh.position.y = h / 2;
+    }
+  }
+
+  /** Eases pose towards goal. Returns true while still moving. */
+  private stepCamera(dt: number) {
+    const g = this.goal;
+    const p = this.pose;
+    if (this.reduceMotion) {
+      this.pose = { ...g, target: { ...g.target } };
+      return false;
+    }
+    const k = 1 - Math.exp(-dt * 14);
+    p.yaw += (g.yaw - p.yaw) * k;
+    p.pitch += (g.pitch - p.pitch) * k;
+    p.distance += (g.distance - p.distance) * k;
+    p.target.x += (g.target.x - p.target.x) * k;
+    p.target.z += (g.target.z - p.target.z) * k;
+    const moving =
+      Math.abs(g.yaw - p.yaw) > 1e-4 ||
+      Math.abs(g.pitch - p.pitch) > 1e-4 ||
+      Math.abs(g.distance - p.distance) > 1e-3 ||
+      Math.abs(g.target.x - p.target.x) > 1e-3 ||
+      Math.abs(g.target.z - p.target.z) > 1e-3;
+    if (!moving) {
+      this.pose = { ...g, target: { ...g.target } };
+    }
+    return moving;
+  }
+
+  // ----- picking -------------------------------------------------------------
+
+  private setRay(x: number, y: number) {
+    const ndc = new THREE.Vector2(
+      (x / this.viewSize.width) * 2 - 1,
+      -(y / this.viewSize.height) * 2 + 1,
+    );
+    // Pick against where the camera is heading so taps match the settled view.
+    this.raycaster.setFromCamera(ndc, this.camera);
+  }
+
+  /** Floor point under a view coordinate (points), or null above the horizon. */
+  floorPoint(x: number, y: number): Vec2 | null {
+    this.setRay(x, y);
+    const { origin, direction } = this.raycaster.ray;
+    if (direction.y > -1e-4) {
+      return null;
+    }
+    const t = -origin.y / direction.y;
+    return { x: origin.x + direction.x * t, z: origin.z + direction.z * t };
+  }
+
+  /** Id of the object under a view coordinate, if any. */
+  pick(x: number, y: number): string | null {
+    this.setRay(x, y);
+    const hits = this.raycaster.intersectObjects(this.objectsRoot.children, true);
+    for (const hit of hits) {
+      let node: THREE.Object3D | null = hit.object;
+      while (node && node.userData.objectId === undefined) {
+        node = node.parent;
+      }
+      if (node && node.visible) {
+        return node.userData.objectId as string;
+      }
+    }
+    return null;
+  }
+
+  // ----- frame loop ------------------------------------------------------
+
+  private loop(now: number) {
+    if (this.disposed) {
+      return;
+    }
+    const dt = this.lastTick ? Math.min(0.05, (now - this.lastTick) / 1000) : 1 / 60;
+    this.lastTick = now;
+    const moving = this.stepCamera(dt);
+    if (moving || this.pendingFrames > 0) {
+      this.pendingFrames = moving ? SETTLE_FRAMES : Math.max(0, this.pendingFrames - 1);
+      const t0 = Date.now();
+      try {
+        this.applyCamera();
+        this.renderer.render(this.scene, this.camera);
+        // expo-gl 13 on this setup only presents flushed frames.
+        this.gl.flush();
+        this.gl.endFrameEXP();
+        if (this.probeFrames > 0) {
+          // Development measurement: wait for the GPU to finish this frame.
+          this.probeFrames--;
+          const a = Date.now();
+          this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4));
+          this.stats.gpuSamples.push(Date.now() - a);
+        }
+      } catch (e: any) {
+        // Keep the loop alive; one bad frame must not freeze the editor.
+        if (__DEV__ && this.stats.frames % 120 === 0) {
+          console.warn('Builder render failed', e?.message);
+        }
+      }
+      const t1 = Date.now();
+      this.stats.frames++;
+      if (this.stats.frames === 1) {
+        this.stats.firstFrameMs = t1 - t0;
+        this.onFirstFrame?.();
+      }
+      this.stats.renderMsTotal += t1 - t0;
+      if (this.stats.lastFrameAt) {
+        this.stats.intervals.push(now - this.stats.lastFrameAt);
+        if (this.stats.intervals.length > 240) {
+          this.stats.intervals.shift();
+        }
+      }
+      this.stats.lastFrameAt = now;
+    } else {
+      this.stats.lastFrameAt = 0;
+    }
+    this.raf = requestAnimationFrame(this.loop);
+  }
+}

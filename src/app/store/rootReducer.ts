@@ -6,6 +6,7 @@ import { persistReducer } from 'redux-persist';
 import { homeApi } from '@features/home';
 import { locationApi } from '@features/search';
 import { googlePlaceApi } from '@features/googlePlace';
+import { sessionSlice } from '@features/session';
 
 const persistConfig = {
   key: 'auth',
@@ -16,8 +17,16 @@ const persistConfig = {
 
 const authReducer = persistReducer(persistConfig, authSlice.reducer);
 
+// Role session (mock accounts in development). Persisted so a relaunch
+// returns to the same workspace.
+const sessionReducer = persistReducer(
+  { key: 'session', version: 1, storage: AsyncStorage },
+  sessionSlice.reducer,
+);
+
 const rootReducer = combineReducers({
   auth: authReducer,
+  session: sessionReducer,
   [authApi.reducerPath]: authApi.reducer,
   [profileApi.reducerPath]: profileApi.reducer,
   [homeApi.reducerPath]: homeApi.reducer,

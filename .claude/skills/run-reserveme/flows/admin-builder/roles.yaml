@@ -1,0 +1,77 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn:
+    id: dev-login-toggle
+- tapOn:
+    id: dev-login-admin@test.com
+- extendedWaitUntil:
+    visible:
+      id: overview
+    timeout: 10000
+- assertVisible:
+    id: overview-name
+    text: "Aurora Dining"
+- assertVisible:
+    id: stat-tables
+    text: ".*20.*"
+- waitForAnimationToEnd
+- tapOn:
+    id: tab-adminReservations
+- extendedWaitUntil:
+    visible:
+      id: reservations
+    timeout: 5000
+- waitForAnimationToEnd
+- tapOn:
+    id: tab-adminRestaurants
+- extendedWaitUntil:
+    visible:
+      id: restaurants
+    timeout: 5000
+- assertVisible: "Skyline Terrace"
+- tapOn:
+    id: tab-adminManagement
+- extendedWaitUntil:
+    visible:
+      id: management
+    timeout: 5000
+- assertVisible:
+    id: account-email
+    text: "admin@test.com.*"
+- scrollUntilVisible:
+    element:
+      id: switch-superadmin@test.com
+- tapOn:
+    id: switch-superadmin@test.com
+- extendedWaitUntil:
+    visible:
+      id: restaurants
+    timeout: 8000
+- assertVisible: "All restaurants"
+- assertVisible: "Owner: admin@test.com"
+- tapOn:
+    id: tab-superAccounts
+- extendedWaitUntil:
+    visible:
+      id: accounts
+    timeout: 5000
+- assertVisible: "new-admin@test.com"
+- tapOn:
+    id: tab-adminManagement
+- extendedWaitUntil:
+    visible:
+      id: sign-out
+    timeout: 5000
+- tapOn:
+    id: sign-out
+- extendedWaitUntil:
+    visible:
+      id: dev-login-toggle
+    timeout: 8000
+- tapOn:
+    id: dev-login-toggle
+- tapOn:
+    id: dev-login-guest@test.com
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: dev-login-toggle
