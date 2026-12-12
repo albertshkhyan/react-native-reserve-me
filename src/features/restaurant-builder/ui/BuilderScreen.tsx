@@ -30,8 +30,10 @@ import {
   RoomPanel,
   SaveBadge,
   StatsLine,
+  StylePanel,
   UI,
 } from './panels';
+import { CameraView } from '../render/SceneController';
 import { LivePanel } from './LivePanel';
 import Viewport from './Viewport';
 
@@ -207,6 +209,7 @@ const Builder = ({ restaurant: initialRestaurant, store, missing, restored, sett
     return () => sub.remove();
   }, [store]);
   const bottomRef = useRef<View>(null);
+  const topRef = useRef<View>(null);
 
   const mode = useBuilder(store, s => s.mode);
   const hasSelection = useBuilder(store, s => s.selectedId !== null);
@@ -232,6 +235,9 @@ const Builder = ({ restaurant: initialRestaurant, store, missing, restored, sett
   const measurePanel = useCallback(() => {
     bottomRef.current?.measureInWindow((_x, y) => {
       interaction.panelTop = y;
+      topRef.current?.measureInWindow((_tx, ty, _tw, th) => {
+        interaction.setVisibleBand(ty + th, y);
+      });
     });
   }, [interaction]);
 
@@ -253,7 +259,12 @@ const Builder = ({ restaurant: initialRestaurant, store, missing, restored, sett
         <Viewport />
 
         {/* Top bar */}
-        <View style={[styles.top, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
+        <View
+          ref={topRef}
+          onLayout={onBottomLayout}
+          collapsable={false}
+          style={[styles.top, { paddingTop: insets.top + 6 }]}
+          pointerEvents="box-none">
           <View style={styles.topRow}>
             {preview ? (
               <View style={styles.previewBanner} testID="preview-banner">
@@ -291,6 +302,7 @@ const Builder = ({ restaurant: initialRestaurant, store, missing, restored, sett
             <IconButton icon="save" label="Save now" onPress={() => store.saveNow()} testID="save-now" />
           </View>
           {!preview && <FloorTabs />}
+          <CameraViews onChange={v => interaction.scene?.setView(v)} />
           <View style={styles.feedback} pointerEvents="none">
             <FeedbackPill />
             <NoticeToast notice={notice} />
@@ -338,8 +350,16 @@ const Builder = ({ restaurant: initialRestaurant, store, missing, restored, sett
                   onPress={() => store.set({ panel: 'room' })}
                   testID="panel-room"
                 />
+                <IconButton
+                  icon="palette"
+                  label="Style"
+                  showLabel
+                  active={panel === 'style'}
+                  onPress={() => store.set({ panel: 'style' })}
+                  testID="panel-style"
+                />
               </View>
-              {panel === 'assets' ? <AssetTray /> : <RoomPanel />}
+              {panel === 'assets' ? <AssetTray /> : panel === 'room' ? <RoomPanel /> : <StylePanel />}
             </>
           )}
         </View>
@@ -355,6 +375,31 @@ const VIEWS: { mode: EditorMode; label: string; hint: string; testID: string }[]
   { mode: 'live', label: 'Live', hint: 'Today’s bookings on the plan', testID: 'view-live' },
   { mode: 'preview', label: 'Guest', hint: 'See the plan as guests do', testID: 'guest-preview' },
 ];
+
+const CAMERA_VIEWS: { view: CameraView; label: string; hint: string }[] = [
+  { view: 'free', label: 'Free', hint: 'Default angle; drag to turn' },
+  { view: 'isometric', label: 'Iso', hint: 'Isometric angle' },
+  { view: 'top', label: 'Top', hint: 'Straight down, like a floor plan' },
+];
+
+/** Camera presets. A gesture takes over at any time. */
+const CameraViews = ({ onChange }: { onChange: (v: CameraView) => void }) => (
+  <View style={styles.cameraViews} accessibilityLabel="Camera" pointerEvents="box-none">
+    {CAMERA_VIEWS.map(c => (
+      <Pressable
+        key={c.view}
+        onPress={() => onChange(c.view)}
+        accessibilityRole="button"
+        accessibilityLabel={`${c.label === 'Iso' ? 'Isometric' : c.label} view`}
+        accessibilityHint={c.hint}
+        testID={`camera-${c.view}`}
+        hitSlop={4}
+        style={styles.cameraButton}>
+        <Text style={styles.cameraText}>{c.label}</Text>
+      </Pressable>
+    ))}
+  </View>
+);
 
 /** Design / Live / Guest. Only Design edits the plan. */
 const ViewSwitch = ({ mode, onChange }: { mode: EditorMode; onChange: (m: EditorMode) => void }) => (
@@ -480,6 +525,16 @@ const styles = StyleSheet.create({
   },
   previewText: { color: '#1D1D1F', fontFamily: UI.bold, fontSize: 13 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#1D1D1F' },
+  cameraViews: { alignSelf: 'flex-end', flexDirection: 'row', marginTop: 8, gap: 6 },
+  cameraButton: {
+    width: 44,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: UI.panel,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraText: { color: UI.text, fontFamily: UI.medium, fontSize: 12 },
   views: { flexDirection: 'row', backgroundColor: UI.raised, borderRadius: 20, padding: 3 },
   view: { height: 34, paddingHorizontal: 12, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   viewActive: { backgroundColor: UI.accent },

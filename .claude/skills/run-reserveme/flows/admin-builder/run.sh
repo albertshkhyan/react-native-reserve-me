@@ -21,7 +21,7 @@ segs=("$@")
 if [[ "${1:-}" == demo ]]; then
   segs=(00-new-owner-create 01-add-round-table 02-chairs-2-to-6 03-duplicate-rotate 04-move-table \
         05-decor-and-floor 06-day-night 07-undo 08-redo-and-guest-preview 09-exit-preview-and-save \
-        10-drag-from-tray 11-refused-drop 12-orbit)
+        10-drag-from-tray 11-refused-drop 12-orbit 13-theme-luxury-iso 14-sunset-top 15-undo-style)
 fi
 if [[ "${1:-}" == booking ]]; then
   # Continues from `demo`: publish, guest books, second guest, owner seats and completes.

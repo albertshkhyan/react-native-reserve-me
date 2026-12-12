@@ -114,6 +114,39 @@ describe('builder store', () => {
     expect(store.isClean()).toBe(true);
   });
 
+  it('clears the device draft when undo returns to the saved document', async () => {
+    const drafts: (LayoutDocument | null)[] = [];
+    const persisted: LayoutDocument[] = [];
+    const backup = {
+      write: async (d: LayoutDocument) => {
+        drafts.push(d);
+      },
+      clear: async () => {
+        drafts.push(null);
+      },
+    };
+    const store = createBuilderStore(createLayout('r1'), async d => {
+      persisted.push(d);
+    }, { autosaveMs: 1000, backup });
+    store.commit(withTable(store.getState().doc));
+    jest.advanceTimersByTime(300);
+    expect(drafts).toHaveLength(1);
+    store.undo();
+    expect(store.getState().save).toBe('saved');
+    jest.advanceTimersByTime(300);
+    expect(drafts[drafts.length - 1]).toBeNull();
+    // Nothing to save: the undo came back to the saved document.
+    jest.advanceTimersByTime(1000);
+    await Promise.resolve();
+    expect(persisted).toHaveLength(0);
+    // Leaving straight after the undo, before the draft timer, also clears it.
+    store.commit(withTable(store.getState().doc));
+    jest.advanceTimersByTime(300);
+    store.undo();
+    store.dispose();
+    expect(drafts[drafts.length - 1]).toBeNull();
+  });
+
   it('writes the draft on dispose when edits are unsaved', () => {
     const writes: LayoutDocument[] = [];
     const store = createBuilderStore(createLayout('r1'), () => new Promise(() => {}), {

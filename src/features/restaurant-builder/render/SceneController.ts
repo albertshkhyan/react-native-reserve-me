@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import {
+  DAY_LOOK,
+  EnvironmentLook,
+  environmentLook,
   findAsset,
-  MATERIALS,
   Floor,
+  LayoutEnvironment,
+  materialOf,
   PlacedObject,
   PlacementValidity,
-  TimeOfDay,
   Vec2,
 } from '@features/layout-engine';
 import { buildModel, coverRadius, modelKey, overrideMaterials, setShadeGlow } from './models';
@@ -25,8 +28,16 @@ export const VALIDITY_COLORS: Record<PlacementValidity | 'selected', string> = {
   selected: '#3D8BFF',
 };
 
-const SKY = { day: '#E6E1D8', night: '#0E1320' } as const;
+/** Camera presets. Isometric is the classic 45° / 35° game angle, with perspective. */
+export type CameraView = 'free' | 'isometric' | 'top';
+const VIEW_ANGLES: Record<CameraView, { yaw: number; pitch: number }> = {
+  free: { yaw: 0.6, pitch: 0.95 },
+  isometric: { yaw: Math.PI / 4, pitch: Math.atan(1 / Math.SQRT2) },
+  top: { yaw: 0, pitch: 1.55 },
+};
 const MAX_DISTANCE = 70;
+/** Farther than a gesture may go, so Top can fit a long room into a short band (far plane is 300 m). */
+const TOP_MAX_DISTANCE = 180;
 /**
  * After a change the scene is drawn for a couple of frames, then the loop
  * idles (render on demand) to save battery.
@@ -111,7 +122,7 @@ export class SceneController {
   private hiddenId: string | null = null;
   private selectedId: string | null = null;
   private floor: Floor | null = null;
-  private timeOfDay: TimeOfDay = 'day';
+  private look: EnvironmentLook = DAY_LOOK;
   private preview = false;
   private markerRoot = new THREE.Group();
   private markers = new Map<string, { disc: THREE.Mesh; ring: THREE.Mesh; scale: number; target: number }>();
@@ -131,6 +142,14 @@ export class SceneController {
   private lastTick = 0;
   private disposed = false;
   private viewSize = { width: 1, height: 1 };
+  /**
+   * The part of the view not covered by the top bars and the bottom panel,
+   * in view points. The image centre is shifted into it and the room is
+   * framed to fit it. `bandNow` eases towards `band`.
+   */
+  private band = { top: 0, bottom: 0 };
+  private bandNow = { top: 0, bottom: 0 };
+  private viewOffsetY = 0;
 
   /** Rolling render statistics, read by the performance overlay and logs. */
   /** Called once, after the first frame reached the screen. */
@@ -147,6 +166,12 @@ export class SceneController {
   };
 
   private probeFrames = 0;
+
+  /** Draw calls and triangles of the last drawn frame (three.js renderer info). */
+  renderStats() {
+    const r = this.renderer.info.render;
+    return { calls: r.calls, triangles: r.triangles };
+  }
 
   /** Measures the next `frames` frames' GPU time (development only). */
   probeGpu(frames = 10) {
@@ -411,9 +436,12 @@ export class SceneController {
     this.roomGroup.clear();
     this.walls = [];
 
-    const fm = MATERIALS[r.floorMaterial];
+    const fm = materialOf(r.floorMaterial);
+    // Tiled, not one quad: the iOS simulator's GL dropped one of the two
+    // room-sized triangles when the camera was far enough back (seen on
+    // screenshots), and 2 m tiles still lost one at the screen edge. 1 m tiles: ~600 triangles.
     this.floorMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(r.width, 0.1, r.length),
+      new THREE.BoxGeometry(r.width, 0.1, r.length, Math.ceil(r.width), 1, Math.ceil(r.length)),
       new THREE.MeshLambertMaterial({ color: fm.color }),
     );
     this.floorMesh.position.y = -0.05;
@@ -439,7 +467,7 @@ export class SceneController {
     this.grid.visible = !this.preview;
     this.roomGroup.add(this.grid);
 
-    const wm = MATERIALS[r.wallMaterial];
+    const wm = materialOf(r.wallMaterial);
     const wallMat = new THREE.MeshLambertMaterial({ color: wm.color });
     const t = 0.15;
     const h = r.wallHeight;
@@ -468,7 +496,6 @@ export class SceneController {
     cam.near = 1;
     cam.far = 80;
     cam.updateProjectionMatrix();
-    this.sun.position.set(r.width * 0.4, 18, r.length * 0.25);
     this.sun.target.position.set(0, 0, 0);
 
     if (sizeChanged) {
@@ -477,9 +504,11 @@ export class SceneController {
     this.applyEnvironment();
   }
 
-  setTimeOfDay(t: TimeOfDay) {
-        if (t !== this.timeOfDay) {
-      this.timeOfDay = t;
+  /** Applies a lighting preset or plain day/night. Cheap: a few light values. */
+  setEnvironment(env: LayoutEnvironment) {
+    const look = environmentLook(env);
+    if (look !== this.look) {
+      this.look = look;
       this.applyEnvironment();
       this.syncLamps();
       this.invalidate();
@@ -487,14 +516,19 @@ export class SceneController {
   }
 
   private applyEnvironment() {
-    const night = this.timeOfDay === 'night';
-    this.scene.background = new THREE.Color(SKY[this.timeOfDay]);
-    this.hemi.color.set(night ? '#6F7FA8' : '#FFFFFF');
-    this.hemi.groundColor.set(night ? '#1A1A22' : '#B9A98F');
-    this.hemi.intensity = night ? 0.3 : 0.95;
-    this.sun.color.set(night ? '#8FA2D6' : '#FFF4E0');
-    this.sun.intensity = night ? 0.2 : 1.2;
-    setShadeGlow(night);
+    const l = this.look;
+    this.scene.background = new THREE.Color(l.sky);
+    this.hemi.color.set(l.ambientSky);
+    this.hemi.groundColor.set(l.ambientGround);
+    this.hemi.intensity = l.ambient;
+    this.sun.color.set(l.sunColor);
+    this.sun.intensity = l.sun;
+    const r = this.floor?.room;
+    const reach = Math.max(18, r ? Math.max(r.width, r.length) : 18);
+    const flat = Math.cos(l.sunElevation) * reach;
+    this.sun.position.set(Math.sin(l.sunAzimuth) * flat, Math.sin(l.sunElevation) * reach, Math.cos(l.sunAzimuth) * flat);
+    this.renderer.toneMappingExposure = l.exposure;
+    setShadeGlow(l.lampsOn);
   }
 
   /**
@@ -504,7 +538,7 @@ export class SceneController {
    */
   private syncLamps() {
     const lamps =
-      this.timeOfDay === 'night' && this.floor
+      this.look.lampsOn && this.floor
         ? this.floor.objects.filter(o => findAsset(o.assetId)?.light)
         : [];
     while (this.lampGlows.length < lamps.length) {
@@ -624,13 +658,38 @@ export class SceneController {
 
   // ----- camera ------------------------------------------------------------
 
+  /** Sets the uncovered part of the view, in view points (see `band`). */
+  setVisibleBand(top: number, bottom: number) {
+    const h = this.viewSize.height;
+    const t = clamp(top, 0, h);
+    const b = clamp(bottom, t + 1, h);
+    if (t === this.band.top && b === this.band.bottom) {
+      return;
+    }
+    const first = this.band.bottom === 0;
+    this.band = { top: t, bottom: b };
+    if (first || this.reduceMotion) {
+      this.bandNow = { ...this.band };
+    }
+    this.invalidate();
+  }
+
+  /** Vertical half field of view that the visible band covers. */
+  private bandHalfFov() {
+    const vHalf = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const h = Math.max(1, this.viewSize.height);
+    const share = this.band.bottom > 0 ? clamp((this.band.bottom - this.band.top) / h, 0.2, 1) : 1;
+    return Math.atan(Math.tan(vHalf) * share);
+  }
+
   /** Points the camera at the whole room. */
   frameRoom(animate = true) {
     const r = this.floor?.room;
     const span = r ? Math.hypot(r.width, r.length) : 25;
-    // Fit the room's diagonal into the narrower of the two fields of view.
-    const vHalf = THREE.MathUtils.degToRad(this.camera.fov / 2);
-    const hHalf = Math.atan(Math.tan(vHalf) * this.camera.aspect);
+    // Fit the room's diagonal into the narrower of the two fields of view,
+    // counting only the part of the screen the panels leave visible.
+    const vHalf = this.bandHalfFov();
+    const hHalf = Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect);
     const fit = span / 2 / Math.tan(Math.min(vHalf, hHalf));
     this.goal = {
       target: { x: 0, z: 0 },
@@ -644,6 +703,24 @@ export class SceneController {
     this.invalidate();
   }
 
+  /** Moves to a camera preset, framing the room. Any gesture takes over again. */
+  setView(view: CameraView) {
+    this.frameRoom(true);
+    const a = VIEW_ANGLES[view];
+    // Turn the short way round from wherever the owner has orbited to.
+    const turns = Math.round((this.pose.yaw - a.yaw) / (Math.PI * 2));
+    this.goal = { ...this.goal, yaw: a.yaw + turns * Math.PI * 2, pitch: a.pitch };
+    const r = this.floor?.room;
+    if (view === 'top' && r) {
+      // Straight down nothing is foreshortened: fit length to the band, width to the view.
+      const vHalf = this.bandHalfFov();
+      const hHalf = Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect);
+      const fit = Math.max((r.length / 2 + 0.6) / Math.tan(vHalf), (r.width / 2 + 0.6) / Math.tan(hHalf));
+      this.goal.distance = clamp(fit, 6, TOP_MAX_DISTANCE);
+    }
+    this.invalidate();
+  }
+
   orbit(dxPoints: number, dyPoints: number) {
     this.goal.yaw -= dxPoints * 0.008;
     this.goal.pitch = clamp(this.goal.pitch + dyPoints * 0.006, 0.22, 1.42);
@@ -651,7 +728,9 @@ export class SceneController {
   }
 
   zoom(scale: number) {
-    this.goal.distance = clamp(this.goal.distance / scale, 4, MAX_DISTANCE);
+    // A Top framing may sit beyond MAX_DISTANCE: pinching in from there must not jump.
+    const max = Math.max(MAX_DISTANCE, Math.min(this.goal.distance, TOP_MAX_DISTANCE));
+    this.goal.distance = clamp(this.goal.distance / scale, 4, max);
     this.invalidate();
   }
 
@@ -679,6 +758,17 @@ export class SceneController {
   }
 
   private applyCamera() {
+    // Centre the image on the visible band rather than the whole view.
+    const { width, height } = this.viewSize;
+    const dy = this.bandNow.bottom > 0 ? (this.bandNow.top + this.bandNow.bottom) / 2 - height / 2 : 0;
+    if (Math.abs(dy - this.viewOffsetY) > 0.25) {
+      this.viewOffsetY = dy;
+      if (Math.abs(dy) > 0.25) {
+        this.camera.setViewOffset(width, height, 0, -dy, width, height);
+      } else {
+        this.camera.clearViewOffset();
+      }
+    }
     const p = this.pose;
     const cp = Math.cos(p.pitch);
     this.camera.position.set(
@@ -705,9 +795,18 @@ export class SceneController {
     const p = this.pose;
     if (this.reduceMotion) {
       this.pose = { ...g, target: { ...g.target } };
+      this.bandNow = { ...this.band };
       return false;
     }
     const k = 1 - Math.exp(-dt * 14);
+    const bandMoving =
+      Math.abs(this.band.top - this.bandNow.top) > 0.5 || Math.abs(this.band.bottom - this.bandNow.bottom) > 0.5;
+    if (bandMoving) {
+      this.bandNow.top += (this.band.top - this.bandNow.top) * k;
+      this.bandNow.bottom += (this.band.bottom - this.bandNow.bottom) * k;
+    } else {
+      this.bandNow = { ...this.band };
+    }
     p.yaw += (g.yaw - p.yaw) * k;
     p.pitch += (g.pitch - p.pitch) * k;
     p.distance += (g.distance - p.distance) * k;
@@ -722,7 +821,7 @@ export class SceneController {
     if (!moving) {
       this.pose = { ...g, target: { ...g.target } };
     }
-    return moving;
+    return moving || bandMoving;
   }
 
   // ----- picking -------------------------------------------------------------

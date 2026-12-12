@@ -69,6 +69,9 @@ const Viewport = ({ onReady }: { onReady?: (scene: SceneController) => void }) =
       const scene = new SceneController(gl as any, size.width, size.height);
       sceneRef.current = scene;
       interaction.scene = scene;
+      if (interaction.band) {
+        scene.setVisibleBand(interaction.band.top, interaction.band.bottom);
+      }
       // Shader compilation makes the first frame slow; keep a cover over it.
       scene.onFirstFrame = () => {
         Animated.timing(cover, { toValue: 0, duration: 220, useNativeDriver: true }).start(() =>
@@ -82,7 +85,9 @@ const Viewport = ({ onReady }: { onReady?: (scene: SceneController) => void }) =
             console.log(
               `Builder perf: first frame ${scene.stats.firstFrameMs} ms JS; GPU per frame median ${
                 g[Math.floor(g.length / 2)]
-              } ms, max ${g[g.length - 1]} ms (n=${g.length})`,
+              } ms, max ${g[g.length - 1]} ms (n=${g.length}); ${scene.renderStats().calls} draw calls, ${
+                scene.renderStats().triangles
+              } triangles`,
             );
           }, 4000);
         }
@@ -95,7 +100,7 @@ const Viewport = ({ onReady }: { onReady?: (scene: SceneController) => void }) =
         const s = store.getState();
         if (force || s.doc !== last.doc || s.floorId !== last.floorId) {
           scene.setFloor(getFloor(s.doc, s.floorId));
-          scene.setTimeOfDay(s.doc.environment.timeOfDay);
+          scene.setEnvironment(s.doc.environment);
         }
         if (force || s.selectedId !== last.selectedId) {
           scene.setSelected(s.mode === 'edit' ? s.selectedId : null);

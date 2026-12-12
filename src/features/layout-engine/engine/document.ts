@@ -238,8 +238,9 @@ export const setFloorMaterial = (
     room: { ...floor.room, floorMaterial: material },
   }));
 
+/** Plain day or night; clears any lighting preset. */
 export const setTimeOfDay = (doc: LayoutDocument, timeOfDay: TimeOfDay) =>
-  touch({ ...doc, environment: { ...doc.environment, timeOfDay } });
+  touch({ ...doc, environment: { timeOfDay } });
 
 /**
  * Nearest grid spot to `preferred` where the object fits, searched in rings

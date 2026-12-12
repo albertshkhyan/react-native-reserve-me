@@ -1,4 +1,6 @@
 import { findAsset } from '../assets/registry';
+import { findPreset } from './environment';
+import { findTheme } from './themes';
 import { defaultMinParty } from './tables';
 import { LAYOUT_SCHEMA_VERSION, LayoutDocument } from './types';
 
@@ -88,6 +90,18 @@ const validate = (doc: any): string | null => {
   return null;
 };
 
+/**
+ * Lighting presets and themes are looks only: an unknown one (saved by a
+ * newer app) falls back to plain day or night instead of failing the load.
+ */
+const sanitizeLook = (doc: any): LayoutDocument => {
+  const env = doc.environment ?? {};
+  const timeOfDay = env.timeOfDay === 'night' ? 'night' : 'day';
+  const environment = findPreset(env.preset) ? { timeOfDay, preset: env.preset } : { timeOfDay };
+  const { theme, ...rest } = doc;
+  return findTheme(theme) ? { ...rest, theme, environment } : { ...rest, environment };
+};
+
 export const parseLayout = (json: string): ParseResult => {
   let raw: any;
   try {
@@ -114,6 +128,7 @@ export const parseLayout = (json: string): ParseResult => {
   if (error) {
     return { ok: false, error };
   }
+  doc = sanitizeLook(doc);
   // Objects whose asset is unknown (e.g. saved by a newer app) are kept
   // untouched so a later save cannot delete them; the editor skips drawing them.
   const missingAssets = missingAssetIds(doc);

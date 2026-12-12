@@ -21,6 +21,10 @@ import {
   allTables,
   layoutSuggestions,
   SUGGESTIONS_DISCLAIMER,
+  WALL_MATERIALS,
+  MaterialId,
+  THEMES,
+  ENVIRONMENT_PRESETS,
 } from '@features/layout-engine';
 import { VALIDITY_COLORS } from '../render/SceneController';
 import { useBuilder } from '../state/builderStore';
@@ -215,6 +219,16 @@ export const Inspector = () => {
               <Text style={styles.sub}>max {maxChairs(asset)}</Text>
             </View>
           )}
+          {asset.materials.length > 1 && (
+            <Swatches
+              ids={asset.materials}
+              value={selected.material ?? asset.defaultMaterial}
+              onChange={id => interaction.setSelectedFinish(id)}
+              what="finish"
+              testPrefix="finish"
+              compact
+            />
+          )}
           <View style={styles.actions}>
             <IconButton icon="rotateLeft" label="Rotate left 15 degrees" text="Left" showLabel onPress={() => interaction.rotateSelected(1)} testID="rotate-left" />
             <IconButton icon="rotateRight" label="Rotate right 15 degrees" text="Right" showLabel onPress={() => interaction.rotateSelected(-1)} testID="rotate-right" />
@@ -226,6 +240,57 @@ export const Inspector = () => {
     </View>
   );
 };
+
+/** A row of material swatches; scrolls sideways when there are many. */
+const Swatches = ({
+  ids,
+  value,
+  onChange,
+  what,
+  testPrefix,
+  compact,
+}: {
+  ids: MaterialId[];
+  value: MaterialId;
+  onChange: (id: MaterialId) => void;
+  what: string;
+  testPrefix: string;
+  compact?: boolean;
+}) => (
+  <ScrollView
+    horizontal
+    showsHorizontalScrollIndicator={false}
+    contentContainerStyle={styles.swatches}
+    accessibilityRole="radiogroup"
+    accessibilityLabel={what}>
+    {ids.map(id => {
+      const m = MATERIALS[id];
+      const active = value === id;
+      return (
+        <Pressable
+          key={id}
+          onPress={() => onChange(id)}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: active, selected: active }}
+          accessibilityLabel={`${m.name} ${what}`}
+          testID={`${testPrefix}-${id}`}
+          style={styles.swatchWrap}>
+          <View
+            style={[
+              compact ? styles.swatchSmall : styles.swatch,
+              { backgroundColor: m.color },
+              m.opacity !== undefined && styles.swatchSeeThrough,
+              active && styles.swatchActive,
+            ]}
+          />
+          <Text style={[styles.swatchLabel, active && styles.swatchLabelActive]} numberOfLines={1}>
+            {m.name}
+          </Text>
+        </Pressable>
+      );
+    })}
+  </ScrollView>
+);
 
 const AVAILABILITY_LABEL: Record<TableAvailability, string> = {
   available: 'Available',
@@ -263,7 +328,7 @@ const SmallChip = ({ label, active, onPress, testID }: { label: string; active?:
   <Pressable
     onPress={onPress}
     accessibilityRole="radio"
-    accessibilityState={{ checked: !!active }}
+    accessibilityState={{ checked: !!active, selected: !!active }}
     testID={testID}
     style={[styles.smallChip, active && styles.smallChipOn]}>
     <Text style={[styles.smallChipText, active && styles.onAccent]}>{label}</Text>
@@ -389,27 +454,21 @@ export const RoomPanel = () => {
         />
       </View>
       <Text style={[styles.stepperLabel, styles.gap14]}>Floor</Text>
-      <View style={styles.swatches}>
-        {FLOOR_MATERIALS.map(id => {
-          const m = MATERIALS[id];
-          const active = room.floorMaterial === id;
-          return (
-            <Pressable
-              key={id}
-              onPress={() => interaction.setFloorMaterial(id)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: active }}
-              accessibilityLabel={`${m.name} floor`}
-              testID={`floor-${id}`}
-              style={styles.swatchWrap}>
-              <View style={[styles.swatch, { backgroundColor: m.color }, active && styles.swatchActive]} />
-              <Text style={[styles.swatchLabel, active && { color: UI.text }]} numberOfLines={1}>
-                {m.name}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <Swatches
+        ids={FLOOR_MATERIALS}
+        value={room.floorMaterial}
+        onChange={id => interaction.setFloorMaterial(id)}
+        what="floor"
+        testPrefix="floor"
+      />
+      <Text style={[styles.stepperLabel, styles.gap14]}>Walls</Text>
+      <Swatches
+        ids={WALL_MATERIALS}
+        value={room.wallMaterial}
+        onChange={id => interaction.setWallMaterial(id)}
+        what="walls"
+        testPrefix="wall"
+      />
       <Text style={[styles.stepperLabel, styles.gap14]}>Rooms</Text>
       {adding ? (
         <View style={styles.wrapRow}>
@@ -479,6 +538,64 @@ export const LayoutHints = () => {
       )}
       <Text style={styles.disclaimer}>{SUGGESTIONS_DISCLAIMER}</Text>
     </View>
+  );
+};
+
+/**
+ * Themes and lighting moods. Both change how the restaurant looks, never its
+ * tables or bookings, and each is one undo step.
+ */
+export const StylePanel = () => {
+  const interaction = useInteraction();
+  const theme = useBuilder(interaction.store, s => s.doc.theme);
+  const preset = useBuilder(interaction.store, s => s.doc.environment.preset);
+  return (
+    <ScrollView style={styles.settings} contentContainerStyle={styles.settingsBody} testID="style-panel">
+      <Text style={styles.stepperLabel}>Themes</Text>
+      <Text style={styles.sub}>Floors, walls, finishes and lighting. Tables and bookings stay as they are.</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.themeRow}>
+        {THEMES.map(t => {
+          const active = theme === t.id;
+          return (
+            <Pressable
+              key={t.id}
+              onPress={() => interaction.applyTheme(t.id)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={`${t.name} theme`}
+              testID={`theme-${t.id}`}
+              style={[styles.themeCard, active && styles.themeCardActive]}>
+              <View style={styles.themeSwatches}>
+                {[t.floor, t.walls, t.finishes.tables, t.finishes.sofa].map((m, i) => (
+                  <View key={i} style={[styles.themeChip, { backgroundColor: MATERIALS[m].color }]} />
+                ))}
+              </View>
+              <Text style={[styles.themeName, active && styles.swatchLabelActive]} numberOfLines={2}>
+                {t.name}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <Text style={[styles.stepperLabel, styles.gap14]}>Lighting</Text>
+      <View style={styles.wrapRow}>
+        <SmallChip
+          label="Plain"
+          active={!preset}
+          onPress={() => interaction.setEnvironmentPreset(null)}
+          testID="light-plain"
+        />
+        {ENVIRONMENT_PRESETS.map(p => (
+          <SmallChip
+            key={p.id}
+            label={p.name}
+            active={preset === p.id}
+            onPress={() => interaction.setEnvironmentPreset(p.id)}
+            testID={`light-${p.id}`}
+          />
+        ))}
+      </View>
+    </ScrollView>
   );
 };
 
@@ -648,7 +765,16 @@ export const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   actions: { flexDirection: 'row', gap: 8 },
-  swatches: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  swatches: { flexDirection: 'row', gap: 10, marginTop: 8, paddingRight: 8 },
+  swatchSmall: { width: 34, height: 34, borderRadius: 10, borderWidth: 2, borderColor: 'transparent' },
+  swatchSeeThrough: { opacity: 0.6 },
+  swatchLabelActive: { color: UI.text },
+  themeRow: { flexDirection: 'row', gap: 10, marginTop: 10, paddingRight: 8 },
+  themeCard: { width: 96, padding: 8, borderRadius: 14, backgroundColor: UI.raised, borderWidth: 2, borderColor: 'transparent' },
+  themeCardActive: { borderColor: UI.accent },
+  themeSwatches: { flexDirection: 'row', height: 36, borderRadius: 8, overflow: 'hidden' },
+  themeChip: { flex: 1 },
+  themeName: { color: UI.dim, fontFamily: UI.medium, fontSize: 12, marginTop: 6, minHeight: 30 },
   swatchWrap: { alignItems: 'center', width: 58 },
   swatch: { width: 44, height: 44, borderRadius: 12, borderWidth: 2, borderColor: 'transparent' },
   swatchActive: { borderColor: UI.accent },

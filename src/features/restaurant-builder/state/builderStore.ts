@@ -35,7 +35,7 @@ export interface BuilderState {
   /** Table tapped in guest preview. */
   previewTableId: string | null;
   /** Panel shown when nothing is selected. */
-  panel: 'assets' | 'room';
+  panel: 'assets' | 'room' | 'style';
   /** Tray tab, kept here so it survives the inspector replacing the tray. */
   trayCategory: AssetCategory;
 }
@@ -102,7 +102,9 @@ export const createBuilderStore = (
   }
 
   // Unsaved edits are mirrored to the device so a failed save, a crash or a
-  // forced close never loses them. Cleared only once the server copy matches.
+  // forced close never loses them. Cleared once the server copy matches,
+  // including when undo walks back to the saved document: a draft left behind
+  // then would be offered as "unsaved changes" that no longer exist.
   const scheduleBackup = () => {
     if (!backup) {
       return;
@@ -114,6 +116,8 @@ export const createBuilderStore = (
       backupTimer = null;
       if (state.doc !== savedDoc) {
         backup.write(state.doc).catch(() => {});
+      } else {
+        backup.clear().catch(() => {});
       }
     }, 250);
   };
@@ -221,6 +225,8 @@ export const createBuilderStore = (
       }
       if (state.doc !== savedDoc) {
         backup?.write(state.doc).catch(() => {});
+      } else if (!saving) {
+        backup?.clear().catch(() => {});
       }
       if (timer || state.doc !== savedDoc) {
         saveNow();

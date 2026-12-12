@@ -47,16 +47,23 @@ export interface AssetDefinition {
   collides: boolean;
   /** Emits light at night. */
   light?: { color: string; intensity: number };
+  /** Bumped when the model or its footprint changes. */
+  version: number;
   source: string;
   license: string;
+  /** Credit line, required by some licences (e.g. CC BY). */
+  attribution?: string;
   /** Rough triangle count, for the performance budget. */
   triangles: number;
 }
 
 const ORIGINAL = {
+  version: 1,
   source: 'Procedural geometry written for ReserveMe',
   license: 'Project-owned (original)',
 };
+
+const TABLE_FINISHES: MaterialId[] = ['lightOak', 'darkWalnut', 'bamboo', 'marble', 'stone', 'glass', 'blackSteel'];
 
 const definitions: AssetDefinition[] = [
   {
@@ -66,7 +73,7 @@ const definitions: AssetDefinition[] = [
     footprint: { shape: 'circle', radius: 0.45 },
     height: 0.75,
     rotationStep: 15,
-    materials: ['lightOak', 'darkWalnut', 'marble'],
+    materials: TABLE_FINISHES,
     defaultMaterial: 'lightOak',
     model: 'roundTable',
     chairs: { layout: 'round', min: 1, max: 6, default: 2 },
@@ -81,7 +88,7 @@ const definitions: AssetDefinition[] = [
     footprint: { shape: 'circle', radius: 0.7 },
     height: 0.75,
     rotationStep: 15,
-    materials: ['lightOak', 'darkWalnut', 'marble'],
+    materials: TABLE_FINISHES,
     defaultMaterial: 'darkWalnut',
     model: 'roundTable',
     chairs: { layout: 'round', min: 2, max: 8, default: 6 },
@@ -96,7 +103,7 @@ const definitions: AssetDefinition[] = [
     footprint: { shape: 'rect', width: 0.8, depth: 0.8 },
     height: 0.75,
     rotationStep: 15,
-    materials: ['lightOak', 'darkWalnut', 'marble'],
+    materials: TABLE_FINISHES,
     defaultMaterial: 'lightOak',
     model: 'squareTable',
     chairs: { layout: 'rect', min: 1, max: 4, default: 4 },
@@ -111,7 +118,7 @@ const definitions: AssetDefinition[] = [
     footprint: { shape: 'rect', width: 1.8, depth: 0.9 },
     height: 0.75,
     rotationStep: 15,
-    materials: ['lightOak', 'darkWalnut', 'marble'],
+    materials: TABLE_FINISHES,
     defaultMaterial: 'darkWalnut',
     model: 'rectTable',
     chairs: { layout: 'rect', min: 2, max: 8, default: 6 },
@@ -126,7 +133,7 @@ const definitions: AssetDefinition[] = [
     footprint: { shape: 'rect', width: 2.0, depth: 0.85 },
     height: 0.8,
     rotationStep: 15,
-    materials: ['linen', 'terracotta'],
+    materials: ['linen', 'velvet', 'leather', 'terracotta'],
     defaultMaterial: 'linen',
     model: 'sofa',
     collides: true,
@@ -140,7 +147,7 @@ const definitions: AssetDefinition[] = [
     footprint: { shape: 'circle', radius: 0.3 },
     height: 1.4,
     rotationStep: 15,
-    materials: ['terracotta', 'concrete'],
+    materials: ['terracotta', 'ceramic', 'concrete', 'brass', 'blackSteel'],
     defaultMaterial: 'terracotta',
     model: 'plant',
     collides: true,
@@ -154,7 +161,7 @@ const definitions: AssetDefinition[] = [
     footprint: { shape: 'rect', width: 3.0, depth: 2.0 },
     height: 0.01,
     rotationStep: 15,
-    materials: ['terracotta', 'linen'],
+    materials: ['terracotta', 'linen', 'velvet', 'navy'],
     defaultMaterial: 'terracotta',
     model: 'rug',
     collides: false,
@@ -168,7 +175,7 @@ const definitions: AssetDefinition[] = [
     footprint: { shape: 'circle', radius: 0.22 },
     height: 1.6,
     rotationStep: 15,
-    materials: ['brushedMetal', 'darkWalnut'],
+    materials: ['brushedMetal', 'brass', 'blackSteel', 'darkWalnut', 'neon'],
     defaultMaterial: 'brushedMetal',
     model: 'floorLamp',
     collides: true,
@@ -207,28 +214,87 @@ export const ASSET_CATEGORIES: { id: AssetCategory; label: string }[] = [
   { id: 'lighting', label: 'Lighting' },
 ];
 
+export type MaterialKind =
+  | 'wood'
+  | 'stone'
+  | 'concrete'
+  | 'ceramic'
+  | 'fabric'
+  | 'leather'
+  | 'metal'
+  | 'glass'
+  | 'paint';
+
 export interface MaterialDefinition {
   id: MaterialId;
   name: string;
+  kind: MaterialKind;
   color: string;
+  /** Kept for a PBR renderer; the current mobile renderer is Lambert (colour only). */
   roughness: number;
   metalness: number;
+  /** Below 1 for see-through materials. */
+  opacity?: number;
+  /** Self-lit colour, shown at night (neon). */
+  emissive?: string;
 }
 
+const mat = (
+  id: MaterialId,
+  name: string,
+  kind: MaterialKind,
+  color: string,
+  roughness: number,
+  metalness = 0,
+  extra: Pick<MaterialDefinition, 'opacity' | 'emissive'> = {},
+): MaterialDefinition => ({ id, name, kind, color, roughness, metalness, ...extra });
+
 export const MATERIALS: Record<MaterialId, MaterialDefinition> = {
-  lightOak: { id: 'lightOak', name: 'Light oak', color: '#C9A27A', roughness: 0.7, metalness: 0 },
-  darkWalnut: { id: 'darkWalnut', name: 'Dark walnut', color: '#5B3B28', roughness: 0.6, metalness: 0 },
-  marble: { id: 'marble', name: 'Marble', color: '#E8E6E1', roughness: 0.25, metalness: 0 },
-  concrete: { id: 'concrete', name: 'Concrete', color: '#9C9A96', roughness: 0.9, metalness: 0 },
-  terracotta: { id: 'terracotta', name: 'Terracotta', color: '#B5603F', roughness: 0.85, metalness: 0 },
-  linen: { id: 'linen', name: 'Linen', color: '#D9D2C3', roughness: 0.95, metalness: 0 },
-  brushedMetal: { id: 'brushedMetal', name: 'Brushed metal', color: '#8E9196', roughness: 0.35, metalness: 0.8 },
+  lightOak: mat('lightOak', 'Light oak', 'wood', '#C9A27A', 0.7),
+  darkWalnut: mat('darkWalnut', 'Dark walnut', 'wood', '#5B3B28', 0.6),
+  bamboo: mat('bamboo', 'Bamboo', 'wood', '#D8C08A', 0.65),
+  marble: mat('marble', 'Marble', 'stone', '#E8E6E1', 0.25),
+  stone: mat('stone', 'Slate', 'stone', '#5F6468', 0.8),
+  tuff: mat('tuff', 'Pink tuff', 'stone', '#C4937F', 0.9),
+  concrete: mat('concrete', 'Concrete', 'concrete', '#9C9A96', 0.9),
+  terracotta: mat('terracotta', 'Terracotta', 'ceramic', '#B5603F', 0.85),
+  ceramic: mat('ceramic', 'Glazed ceramic', 'ceramic', '#EDEAE2', 0.3),
+  linen: mat('linen', 'Linen', 'fabric', '#D9D2C3', 0.95),
+  velvet: mat('velvet', 'Green velvet', 'fabric', '#2F5D50', 0.9),
+  leather: mat('leather', 'Cognac leather', 'leather', '#8A4B2A', 0.55),
+  brushedMetal: mat('brushedMetal', 'Brushed metal', 'metal', '#8E9196', 0.35, 0.8),
+  brass: mat('brass', 'Brass', 'metal', '#B8913E', 0.3, 0.9),
+  blackSteel: mat('blackSteel', 'Black steel', 'metal', '#2C2D30', 0.45, 0.7),
+  glass: mat('glass', 'Glass', 'glass', '#BFD8DE', 0.05, 0, { opacity: 0.45 }),
+  whitePlaster: mat('whitePlaster', 'White plaster', 'paint', '#F1EEE8', 0.9),
+  charcoal: mat('charcoal', 'Charcoal', 'paint', '#3A3B3F', 0.9),
+  sage: mat('sage', 'Sage', 'paint', '#A3B49A', 0.9),
+  navy: mat('navy', 'Navy', 'paint', '#243552', 0.9),
+  neon: mat('neon', 'Neon violet', 'paint', '#5B2A86', 0.5, 0, { emissive: '#D33CFF' }),
 };
+
+/** Falls back to linen for ids from a newer app version. */
+export const materialOf = (id: MaterialId | string): MaterialDefinition =>
+  MATERIALS[id as MaterialId] ?? MATERIALS.linen;
+
+export const WALL_MATERIALS: MaterialId[] = [
+  'linen',
+  'whitePlaster',
+  'sage',
+  'navy',
+  'charcoal',
+  'tuff',
+  'concrete',
+  'darkWalnut',
+];
 
 export const FLOOR_MATERIALS: MaterialId[] = [
   'lightOak',
   'darkWalnut',
+  'bamboo',
   'marble',
+  'stone',
+  'tuff',
   'concrete',
   'terracotta',
 ];

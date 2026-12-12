@@ -20,7 +20,8 @@ export type IconName =
   | 'grid'
   | 'cube'
   | 'save'
-  | 'edit';
+  | 'edit'
+  | 'palette';
 
 const paths: Record<IconName, (c: string) => React.ReactNode> = {
   back: c => <Path d="M15 5 L8 12 L15 19" stroke={c} />,
@@ -55,6 +56,14 @@ const paths: Record<IconName, (c: string) => React.ReactNode> = {
     </>
   ),
   moon: c => <Path d="M19.5 14.5 A8 8 0 1 1 9.5 4.5 A6.5 6.5 0 0 0 19.5 14.5 Z" stroke={c} />,
+  palette: c => (
+    <>
+      <Path d="M12 3 A9 9 0 1 0 12 21 C13.5 21 14 20 13.4 18.8 C12.8 17.6 13.6 16 15 16 H17 A4 4 0 0 0 21 12 A9 9 0 0 0 12 3 Z" stroke={c} />
+      <Circle cx={7.5} cy={11} r={1.2} stroke={c} />
+      <Circle cx={10.5} cy={7} r={1.2} stroke={c} />
+      <Circle cx={15} cy={7.5} r={1.2} stroke={c} />
+    </>
+  ),
   eye: c => (
     <>
       <Path d="M2 12 C5.5 6 18.5 6 22 12 C18.5 18 5.5 18 2 12 Z" stroke={c} />

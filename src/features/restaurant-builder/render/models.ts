@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import {
   AssetDefinition,
-  MATERIALS,
   chairsForTable,
   MaterialId,
+  materialOf,
   PlacedObject,
 } from '@features/layout-engine';
 
@@ -41,20 +41,37 @@ export const surface = (id: MaterialId | 'foliage' | 'cushion' | 'shade') => {
         side: THREE.DoubleSide,
       });
     } else {
-      const def = MATERIALS[id];
+      const def = materialOf(id);
       // Lambert keeps shaders small: they compile fast and shade cheaply on
       // phones. Roughness/metalness in MATERIALS are kept for a later PBR pass.
-      m = new THREE.MeshLambertMaterial({ color: def.color });
+      m = new THREE.MeshLambertMaterial({
+        color: def.color,
+        ...(def.opacity !== undefined ? { transparent: true, opacity: def.opacity, depthWrite: false } : {}),
+        ...(def.emissive ? { emissive: new THREE.Color(def.emissive), emissiveIntensity: 0 } : {}),
+      });
+      if (def.emissive) {
+        glowing.add(m as THREE.MeshLambertMaterial);
+      }
     }
     materialCache.set(id, m);
   }
   return m;
 };
 
-/** Lamp shades glow at night; they share one material, so this is one call. */
+/** Self-lit materials (neon), switched on with the lamps. */
+const glowing = new Set<THREE.MeshLambertMaterial>();
+
+/** Lamp shades and neon glow when the lamps are on; shared materials, so a few calls. */
 export const setShadeGlow = (on: boolean) => {
   const m = surface('shade') as THREE.MeshLambertMaterial;
   m.emissiveIntensity = on ? 1.4 : 0;
+  glowing.forEach(g => (g.emissiveIntensity = on ? 1.2 : 0.25));
+};
+
+/** Legs and chair frames: metal under stone, glass or ceramic tops, else the same finish. */
+const frameFor = (id: MaterialId): MaterialId => {
+  const kind = materialOf(id).kind;
+  return kind === 'stone' || kind === 'glass' || kind === 'ceramic' ? 'brushedMetal' : id;
 };
 
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
@@ -81,7 +98,7 @@ const roundTable = (radius: number, m: THREE.Material) => {
   return g;
 };
 
-const rectTable = (w: number, d: number, m: THREE.Material) => {
+const rectTable = (w: number, d: number, m: THREE.Material, legs: THREE.Material) => {
   const g = new THREE.Group();
   g.add(mesh(box(w, 0.04, d), m, 0, TABLE_H - 0.02, 0));
   const lx = w / 2 - 0.07;
@@ -93,7 +110,7 @@ const rectTable = (w: number, d: number, m: THREE.Material) => {
     [lx, -lz],
     [-lx, -lz],
   ]) {
-    g.add(mesh(leg, m, x, (TABLE_H - 0.04) / 2, z));
+    g.add(mesh(leg, legs, x, (TABLE_H - 0.04) / 2, z));
   }
   return g;
 };
@@ -168,7 +185,8 @@ export const modelKey = (o: PlacedObject) =>
   `${o.assetId}|${o.material ?? ''}|${o.table?.chairCount ?? 0}`;
 
 export const buildModel = (o: PlacedObject, asset: AssetDefinition): THREE.Group => {
-  const m = surface(o.material ?? asset.defaultMaterial);
+  const finish = o.material ?? asset.defaultMaterial;
+  const m = surface(finish);
   const fp = asset.footprint;
   let g: THREE.Group;
   switch (asset.model) {
@@ -177,7 +195,7 @@ export const buildModel = (o: PlacedObject, asset: AssetDefinition): THREE.Group
       break;
     case 'squareTable':
     case 'rectTable':
-      g = fp.shape === 'rect' ? rectTable(fp.width, fp.depth, m) : roundTable(0.5, m);
+      g = fp.shape === 'rect' ? rectTable(fp.width, fp.depth, m, surface(frameFor(finish))) : roundTable(0.5, m);
       break;
     case 'plant':
       g = plant(m);
@@ -210,7 +228,7 @@ export const buildModel = (o: PlacedObject, asset: AssetDefinition): THREE.Group
   if (asset.chairs && o.table) {
     // Chairs are children of the table in the table's local frame.
     const local = chairsForTable({ ...o, position: { x: 0, z: 0 }, rotation: 0 }, asset);
-    const frame = surface(o.material === 'marble' ? 'brushedMetal' : o.material ?? 'darkWalnut');
+    const frame = surface(o.material ? frameFor(o.material) : 'darkWalnut');
     for (const c of local) {
       const ch = chair(frame);
       ch.position.set(c.position.x, 0, c.position.z);

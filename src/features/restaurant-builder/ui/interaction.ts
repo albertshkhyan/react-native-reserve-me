@@ -30,6 +30,14 @@ import {
   renameFloor,
   removeFloor,
   FloorKind,
+  applyTheme,
+  EnvironmentPresetId,
+  findTheme,
+  findPreset,
+  setEnvironmentPreset,
+  setObjectMaterial,
+  setWallMaterial,
+  ThemeId,
 } from '@features/layout-engine';
 import { SceneController } from '../render/SceneController';
 import { BuilderStore } from '../state/builderStore';
@@ -61,6 +69,13 @@ export class BuilderInteraction {
   /** Window-space rectangle of the 3D viewport and the top of the bottom panel. */
   viewport = { x: 0, y: 0, width: 1, height: 1 };
   panelTop = Infinity;
+  /** Uncovered part of the viewport (window y), kept for when the scene arrives. */
+  band: { top: number; bottom: number } | null = null;
+
+  setVisibleBand(top: number, bottom: number) {
+    this.band = { top, bottom };
+    this.scene?.setVisibleBand(top, bottom);
+  }
   /**
    * Re-reads the window rectangles above. Layout-time measurements can be taken
    * mid screen transition (the iOS push slides in from the right), so tray drags
@@ -499,6 +514,45 @@ export class BuilderInteraction {
     }
     this.store.commit(result.doc, { floorId: result.doc.floors[0].id, selectedId: null });
     setTimeout(() => this.scene?.frameRoom(), 0);
+  }
+
+  setWallMaterial(material: MaterialId) {
+    const s = this.store.getState();
+    if (getFloor(s.doc, s.floorId).room.wallMaterial !== material) {
+      this.store.commit(setWallMaterial(s.doc, material, s.floorId));
+      haptic.tick();
+    }
+  }
+
+  /** Finish of the selected item, from the finishes its asset offers. */
+  setSelectedFinish(material: MaterialId) {
+    const o = this.selected();
+    if (!o || !getAsset(o.assetId).materials.includes(material) || o.material === material) {
+      return;
+    }
+    const s = this.store.getState();
+    this.store.commit(setObjectMaterial(s.doc, o.id, material, s.floorId));
+    haptic.tick();
+  }
+
+  /** One undo step: materials and lighting across every room; tables untouched. */
+  applyTheme(id: ThemeId) {
+    const s = this.store.getState();
+    this.store.commit(applyTheme(s.doc, id));
+    haptic.place();
+    this.notify(`${findTheme(id)?.name ?? 'Theme'} applied · Undo to go back`, 'info');
+  }
+
+  setEnvironmentPreset(id: EnvironmentPresetId | null) {
+    const s = this.store.getState();
+    if ((s.doc.environment.preset ?? null) === id) {
+      return;
+    }
+    this.store.commit(setEnvironmentPreset(s.doc, id));
+    haptic.tick();
+    if (id) {
+      this.notify(findPreset(id)!.name, 'info');
+    }
   }
 
   toggleTimeOfDay() {

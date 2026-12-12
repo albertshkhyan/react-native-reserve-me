@@ -1,0 +1,11 @@
+appId: org.reactjs.native.example.reserveme
+---
+# Lighting preset on its own, then the top-down camera.
+- tapOn:
+    id: light-sunset
+- assertVisible:
+    id: light-sunset
+    selected: true
+- tapOn:
+    id: camera-top
+- waitForAnimationToEnd

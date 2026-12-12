@@ -14,6 +14,8 @@ export * from './engine/serialization';
 export * from './engine/tables';
 export * from './engine/tableOps';
 export * from './engine/suggestions';
+export * from './engine/environment';
+export * from './engine/themes';
 export * from './engine/rooms';
 export * from './engine/templates';
 export * from './engine/ids';

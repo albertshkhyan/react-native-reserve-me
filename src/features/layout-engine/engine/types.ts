@@ -12,13 +12,58 @@ export type Vec2 = { x: number; z: number };
 export type MaterialId =
   | 'lightOak'
   | 'darkWalnut'
+  | 'bamboo'
   | 'marble'
+  | 'stone'
+  | 'tuff'
   | 'concrete'
   | 'terracotta'
+  | 'ceramic'
   | 'linen'
-  | 'brushedMetal';
+  | 'velvet'
+  | 'leather'
+  | 'brushedMetal'
+  | 'brass'
+  | 'blackSteel'
+  | 'glass'
+  | 'whitePlaster'
+  | 'charcoal'
+  | 'sage'
+  | 'navy'
+  | 'neon';
 
 export type TimeOfDay = 'day' | 'night';
+
+/** Lighting moods. They change how the scene is lit, nothing else. */
+export type EnvironmentPresetId =
+  | 'morning'
+  | 'lunch'
+  | 'sunset'
+  | 'romantic'
+  | 'rainy'
+  | 'winter'
+  | 'grandOpening'
+  | 'specialEvent';
+
+/** Visual themes: materials and lighting only, never tables or capacity. */
+export type ThemeId =
+  | 'japanese'
+  | 'scandinavian'
+  | 'italian'
+  | 'luxury'
+  | 'industrial'
+  | 'armenian'
+  | 'mediterranean'
+  | 'cyberpunk'
+  | 'minimalist'
+  | 'garden';
+
+export interface LayoutEnvironment {
+  /** Day or night; follows the preset when one is set. */
+  timeOfDay: TimeOfDay;
+  /** Absent: the plain day or night look. */
+  preset?: EnvironmentPresetId;
+}
 
 export type TableCategory = 'standard' | 'booth' | 'bar' | 'highTop' | 'lounge';
 
@@ -82,7 +127,9 @@ export interface LayoutDocument {
   id: string;
   restaurantId: string;
   floors: Floor[];
-  environment: { timeOfDay: TimeOfDay };
+  environment: LayoutEnvironment;
+  /** Last theme applied; materials may have been changed since. */
+  theme?: ThemeId;
   /** Owner-defined groups of tables that can be booked together. */
   combinations: TableCombination[];
   /** Next table number to hand out, so numbers stay unique after deletes. */
