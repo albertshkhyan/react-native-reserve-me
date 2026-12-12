@@ -36,6 +36,18 @@ const SETTLE_FRAMES = 2;
 interface Entry {
   key: string;
   group: THREE.Group;
+  /** Placement animation progress, 0..1; absent once settled. */
+  grow?: number;
+}
+
+/** How long a newly placed object takes to scale in. */
+const GROW_SECONDS = 0.26;
+
+/** Ease-out with a small overshoot, so a placed item "lands". */
+function landEase(t: number) {
+  const c = 1.4;
+  const u = t - 1;
+  return 1 + (c + 1) * u * u * u + c * u * u;
 }
 
 /** A coloured disc under a table: booking state, selection or a heatmap value. */
@@ -231,6 +243,9 @@ export class SceneController {
 
   /** Diffs the floor into the scene. Cheap when little changed. */
   setFloor(floor: Floor) {
+    // Animate only items added to the floor already on screen, not a first
+    // load, a floor switch or a model rebuilt after a resize.
+    const animateNew = !this.reduceMotion && this.floor?.id === floor.id;
     this.floor = floor;
     this.syncRoom(floor);
     const seen = new Set<string>();
@@ -243,12 +258,16 @@ export class SceneController {
       const key = modelKey(o);
       let entry = this.entries.get(o.id);
       if (!entry || entry.key !== key) {
+        const isNew = !entry;
         if (entry) {
           this.objectsRoot.remove(entry.group);
         }
         const group = buildModel(o, asset);
         group.userData.objectId = o.id;
-        entry = { key, group };
+        entry = { key, group, grow: isNew && animateNew ? 0 : undefined };
+        if (entry.grow !== undefined) {
+          group.scale.setScalar(0.5);
+        }
         this.entries.set(o.id, entry);
         this.objectsRoot.add(group);
       }
@@ -344,6 +363,25 @@ export class SceneController {
         m.scale = m.target;
       }
       this.applyMarkerScale(m);
+    }
+    return moving;
+  }
+
+  /** Scales newly placed objects in; returns true while any is growing. */
+  private stepGrowth(dt: number) {
+    let moving = false;
+    for (const e of this.entries.values()) {
+      if (e.grow === undefined) {
+        continue;
+      }
+      e.grow = this.reduceMotion ? 1 : Math.min(1, e.grow + dt / GROW_SECONDS);
+      if (e.grow >= 1) {
+        e.grow = undefined;
+        e.group.scale.setScalar(1);
+      } else {
+        e.group.scale.setScalar(0.5 + 0.5 * landEase(e.grow));
+        moving = true;
+      }
     }
     return moving;
   }
@@ -734,7 +772,8 @@ export class SceneController {
     const dt = this.lastTick ? Math.min(0.05, (now - this.lastTick) / 1000) : 1 / 60;
     this.lastTick = now;
     const camMoving = this.stepCamera(dt);
-    const moving = this.stepMarkers(dt) || camMoving;
+    const growing = this.stepGrowth(dt);
+    const moving = this.stepMarkers(dt) || growing || camMoving;
     if (moving || this.pendingFrames > 0) {
       this.pendingFrames = moving ? SETTLE_FRAMES : Math.max(0, this.pendingFrames - 1);
       const t0 = Date.now();

@@ -2,14 +2,21 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, AppState, BackHandler, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { layoutRepository, reservationRepository, restaurantRepository, Restaurant } from '@features/restaurants';
+import {
+  changeFeed,
+  layoutRepository,
+  readiness,
+  reservationRepository,
+  restaurantRepository,
+  Restaurant,
+} from '@features/restaurants';
 import { useSessionUser } from '@features/session';
 import {
   createLayout,
   LayoutDocument,
   missingAssetIds,
 } from '@features/layout-engine';
-import { BuilderStore, createBuilderStore, useBuilder } from '../state/builderStore';
+import { BuilderStore, createBuilderStore, EditorMode, useBuilder } from '../state/builderStore';
 import { layoutDrafts } from '../state/drafts';
 import { BuilderInteraction, InteractionContext, Notice } from './interaction';
 import {
@@ -25,9 +32,17 @@ import {
   StatsLine,
   UI,
 } from './panels';
+import { LivePanel } from './LivePanel';
 import Viewport from './Viewport';
 
-type Loaded = { restaurant: Restaurant; store: BuilderStore; missing: number; restored: boolean };
+type Loaded = {
+  restaurant: Restaurant;
+  store: BuilderStore;
+  missing: number;
+  restored: boolean;
+  /** Route of the restaurant settings screen, given by the host navigator. */
+  settingsRoute?: string;
+};
 
 const askRestore = (savedAt: string) =>
   new Promise<boolean>(resolve =>
@@ -43,7 +58,11 @@ const askRestore = (savedAt: string) =>
   );
 
 /** Full-screen restaurant builder for one restaurant the user may edit. */
-const BuilderScreen = ({ route }: { route: { params: { restaurantId: string } } }) => {
+const BuilderScreen = ({
+  route,
+}: {
+  route: { params: { restaurantId: string; settingsRoute?: string } };
+}) => {
   const user = useSessionUser();
   const navigation = useNavigation();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -112,13 +131,24 @@ const BuilderScreen = ({ route }: { route: { params: { restaurantId: string } } 
       </View>
     );
   }
-  return <Builder {...loaded} />;
+  return <Builder {...loaded} settingsRoute={route.params.settingsRoute} />;
 };
 
-const Builder = ({ restaurant, store, missing, restored }: Loaded) => {
+const Builder = ({ restaurant: initialRestaurant, store, missing, restored, settingsRoute }: Loaded) => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const user = useSessionUser();
+  // Hours, rules and status change in Settings; keep the next step current.
+  const [restaurant, setRestaurant] = useState(initialRestaurant);
+  useEffect(
+    () =>
+      changeFeed.subscribe(e => {
+        if (e.kind === 'restaurant' && e.restaurantId === initialRestaurant.id && user) {
+          restaurantRepository.get(user, initialRestaurant.id).then(setRestaurant, () => {});
+        }
+      }),
+    [user, initialRestaurant.id],
+  );
   const [notice, setNotice] = useState<Notice | null>(null);
   const interaction = useMemo(
     () =>
@@ -189,7 +219,7 @@ const Builder = ({ restaurant, store, missing, restored }: Loaded) => {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (store.getState().mode === 'preview') {
+      if (store.getState().mode !== 'edit') {
         store.set({ mode: 'edit', previewTableId: null });
       } else {
         leave();
@@ -210,6 +240,12 @@ const Builder = ({ restaurant, store, missing, restored }: Loaded) => {
   const onBottomLayout = (_e: LayoutChangeEvent) => measurePanel();
 
   const preview = mode === 'preview';
+  const live = mode === 'live';
+  const setView = (next: EditorMode) => {
+    if (next !== store.getState().mode) {
+      store.set({ mode: next, selectedId: null, previewTableId: null });
+    }
+  };
 
   return (
     <InteractionContext.Provider value={interaction}>
@@ -240,25 +276,20 @@ const Builder = ({ restaurant, store, missing, restored }: Loaded) => {
               </>
             )}
           </View>
-          {!preview && (
-            <View style={styles.toolRow}>
-              <SaveBadge />
-              <View style={styles.flex} />
+          <View style={styles.toolRow}>
+            <ViewSwitch mode={mode} onChange={setView} />
+            <View style={styles.flex} />
+            <SaveBadge />
+            {!live && !preview && (
               <IconButton
                 icon={night ? 'moon' : 'sun'}
                 label={night ? 'Night — switch to day' : 'Day — switch to night'}
                 onPress={() => interaction.toggleTimeOfDay()}
                 testID="time-of-day"
               />
-              <IconButton
-                icon="eye"
-                label="Guest preview"
-                onPress={() => store.set({ mode: 'preview', selectedId: null, previewTableId: null })}
-                testID="guest-preview"
-              />
-              <IconButton icon="save" label="Save now" onPress={() => store.saveNow()} testID="save-now" />
-            </View>
-          )}
+            )}
+            <IconButton icon="save" label="Save now" onPress={() => store.saveNow()} testID="save-now" />
+          </View>
           {!preview && <FloorTabs />}
           <View style={styles.feedback} pointerEvents="none">
             <FeedbackPill />
@@ -283,10 +314,13 @@ const Builder = ({ restaurant, store, missing, restored }: Loaded) => {
                 <Text style={styles.primaryText}>Return to editing</Text>
               </Pressable>
             </>
+          ) : live ? (
+            <LivePanel restaurant={restaurant} user={user} />
           ) : hasSelection ? (
             <Inspector />
           ) : (
             <>
+              <NextStep restaurant={restaurant} settingsRoute={settingsRoute} />
               <View style={styles.segment}>
                 <IconButton
                   icon="cube"
@@ -315,6 +349,82 @@ const Builder = ({ restaurant, store, missing, restored }: Loaded) => {
 };
 
 const Icon14 = () => <View style={styles.liveDot} />;
+
+const VIEWS: { mode: EditorMode; label: string; hint: string; testID: string }[] = [
+  { mode: 'edit', label: 'Design', hint: 'Edit the floor plan', testID: 'view-design' },
+  { mode: 'live', label: 'Live', hint: 'Today’s bookings on the plan', testID: 'view-live' },
+  { mode: 'preview', label: 'Guest', hint: 'See the plan as guests do', testID: 'guest-preview' },
+];
+
+/** Design / Live / Guest. Only Design edits the plan. */
+const ViewSwitch = ({ mode, onChange }: { mode: EditorMode; onChange: (m: EditorMode) => void }) => (
+  <View style={styles.views} accessibilityRole="tablist">
+    {VIEWS.map(v => {
+      const active = v.mode === mode;
+      return (
+        <Pressable
+          key={v.mode}
+          onPress={() => onChange(v.mode)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: active }}
+          accessibilityLabel={v.label}
+          accessibilityHint={v.hint}
+          testID={v.testID}
+          hitSlop={4}
+          style={[styles.view, active && styles.viewActive]}>
+          <Text style={[styles.viewText, active && styles.viewTextActive]}>{v.label}</Text>
+        </Pressable>
+      );
+    })}
+  </View>
+);
+
+/**
+ * The first unfinished setup step, from the same checklist that gates
+ * publishing. Tables are placed here; the rest opens Settings.
+ */
+const NextStep = ({ restaurant, settingsRoute }: { restaurant: Restaurant; settingsRoute?: string }) => {
+  const { store } = React.useContext(InteractionContext)!;
+  const navigation = useNavigation<any>();
+  const doc = useBuilder(store, s => s.doc);
+  const items = useMemo(() => readiness(restaurant, doc), [restaurant, doc]);
+  const next = items.find(i => !i.done);
+  if (!next) {
+    return null;
+  }
+  const done = items.filter(i => i.done).length;
+  const inBuilder = next.id === 'tables';
+  if (!inBuilder && !settingsRoute) {
+    return null;
+  }
+  const open = () =>
+    inBuilder
+      ? store.set({ panel: 'assets' })
+      : navigation.navigate(settingsRoute, { restaurantId: restaurant.id });
+  return (
+    <Pressable
+      onPress={open}
+      accessibilityRole="button"
+      accessibilityLabel={`Next step, ${done} of ${items.length} done: ${next.label}. ${next.detail}`}
+      testID={`next-step-${next.id}`}
+      style={styles.next}>
+      <View style={styles.nextTrack}>
+        {items.map(i => (
+          <View key={i.id} style={[styles.nextPip, i.done && styles.nextPipDone]} />
+        ))}
+      </View>
+      <View style={styles.flex}>
+        <Text style={styles.nextLabel} numberOfLines={1}>
+          Next: {next.label}
+        </Text>
+        <Text style={styles.nextDetail} numberOfLines={1}>
+          {next.detail}
+        </Text>
+      </View>
+      <Text style={styles.nextGo}>{inBuilder ? 'Items' : 'Settings'}</Text>
+    </Pressable>
+  );
+};
 
 const styles = StyleSheet.create({
   dark: { backgroundColor: '#1D1D1F' },
@@ -370,6 +480,27 @@ const styles = StyleSheet.create({
   },
   previewText: { color: '#1D1D1F', fontFamily: UI.bold, fontSize: 13 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#1D1D1F' },
+  views: { flexDirection: 'row', backgroundColor: UI.raised, borderRadius: 20, padding: 3 },
+  view: { height: 34, paddingHorizontal: 12, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  viewActive: { backgroundColor: UI.accent },
+  viewText: { color: UI.dim, fontFamily: UI.medium, fontSize: 13 },
+  viewTextActive: { color: '#1D1D1F', fontFamily: UI.bold },
+  next: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    backgroundColor: UI.raised,
+  },
+  nextTrack: { flexDirection: 'row', gap: 3 },
+  nextPip: { width: 6, height: 18, borderRadius: 3, backgroundColor: UI.line },
+  nextPipDone: { backgroundColor: UI.accent },
+  nextLabel: { color: UI.text, fontFamily: UI.medium, fontSize: 14 },
+  nextDetail: { color: UI.dim, fontFamily: UI.font, fontSize: 12, marginTop: 1 },
+  nextGo: { color: UI.accent, fontFamily: UI.bold, fontSize: 13 },
   primary: {
     marginTop: 14,
     height: 48,

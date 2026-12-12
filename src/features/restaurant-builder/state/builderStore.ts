@@ -15,7 +15,11 @@ import {
  */
 
 export type SaveState = 'saved' | 'unsaved' | 'saving' | 'error';
-export type EditorMode = 'edit' | 'preview';
+/**
+ * edit: Design view. live: today's bookings over the plan, read-only.
+ * preview: what guests see.
+ */
+export type EditorMode = 'edit' | 'live' | 'preview';
 
 export interface BuilderState {
   doc: LayoutDocument;

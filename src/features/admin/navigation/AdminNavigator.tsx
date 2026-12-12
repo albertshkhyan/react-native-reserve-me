@@ -108,6 +108,7 @@ const AdminStack = ({ tabs }: { tabs: React.ComponentType }) => (
       <Stack.Screen
         name={AdminRoute.BUILDER}
         component={BuilderScreen as React.ComponentType<any>}
+        initialParams={{ settingsRoute: AdminRoute.SETTINGS }}
         options={{ gestureEnabled: false }}
       />
       <Stack.Screen name={AdminRoute.CREATE} component={CreateRestaurantScreen} />

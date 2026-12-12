@@ -11,3 +11,4 @@ export * from './lifecycle';
 export * from './availability';
 export * from './samples';
 export * from './engine';
+export * from './insights';

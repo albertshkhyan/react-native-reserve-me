@@ -19,6 +19,8 @@ import {
   FloorKind,
   ROOM_LIMITS,
   allTables,
+  layoutSuggestions,
+  SUGGESTIONS_DISCLAIMER,
 } from '@features/layout-engine';
 import { VALIDITY_COLORS } from '../render/SceneController';
 import { useBuilder } from '../state/builderStore';
@@ -363,7 +365,8 @@ export const RoomPanel = () => {
   const step = 0.5;
   return (
     <ScrollView style={styles.settings} contentContainerStyle={styles.settingsBody} testID="room-panel">
-      <Text style={styles.title}>
+      <LayoutHints />
+      <Text style={[styles.title, styles.gap14]}>
         {floor.name} · {FLOOR_KINDS.find(k => k.id === floor.kind)?.label}
       </Text>
       <Text style={styles.sub}>
@@ -432,6 +435,50 @@ export const RoomPanel = () => {
         </View>
       )}
     </ScrollView>
+  );
+};
+
+/**
+ * Plain hints about the plan (tight gaps, no accessible table, …). Tapping
+ * one selects the item it is about. Hints, never a compliance check.
+ */
+export const LayoutHints = () => {
+  const interaction = useInteraction();
+  const { store } = interaction;
+  const doc = useBuilder(store, s => s.doc);
+  const hints = React.useMemo(() => layoutSuggestions(doc, 3), [doc]);
+  const select = (id: string | undefined) => {
+    const floor = id ? doc.floors.find(f => f.objects.some(o => o.id === id)) : undefined;
+    if (!id || !floor) {
+      return;
+    }
+    store.set({ floorId: floor.id, selectedId: id });
+    interaction.scene?.focusOn(id);
+  };
+  return (
+    <View testID="layout-hints">
+      <Text style={styles.stepperLabel}>Layout hints</Text>
+      {hints.length === 0 ? (
+        <Text style={[styles.sub, styles.gap8]} testID="layout-hints-none">
+          Nothing to flag right now.
+        </Text>
+      ) : (
+        hints.map(h => (
+          <Pressable
+            key={h.id}
+            onPress={() => select(h.objectIds[0])}
+            disabled={!h.objectIds.length}
+            accessibilityRole={h.objectIds.length ? 'button' : 'text'}
+            accessibilityHint={h.objectIds.length ? 'Selects the item' : undefined}
+            testID={`hint-${h.kind}`}
+            style={styles.hintRow}>
+            <View style={styles.hintDot} />
+            <Text style={styles.hintText}>{h.message}</Text>
+          </Pressable>
+        ))
+      )}
+      <Text style={styles.disclaimer}>{SUGGESTIONS_DISCLAIMER}</Text>
+    </View>
   );
 };
 
@@ -550,6 +597,10 @@ export const PreviewCard = () => {
 
 export const styles = StyleSheet.create({
   flex: { flex: 1 },
+  hintRow: { flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'flex-start' },
+  hintDot: { width: 6, height: 6, borderRadius: 3, marginTop: 7, backgroundColor: UI.accent },
+  hintText: { flex: 1, color: UI.text, fontFamily: UI.font, fontSize: 13, lineHeight: 19 },
+  disclaimer: { color: UI.dim, fontFamily: UI.font, fontSize: 11, marginTop: 8 },
   gap14: { marginTop: 14 },
   gap8: { marginTop: 8 },
   centerText: { textAlign: 'center' },

@@ -121,9 +121,13 @@ export class BuilderInteraction {
       }
       return;
     }
-    if (s.mode === 'preview') {
+    if (s.mode !== 'edit') {
+      // Guest preview and Live view only inspect tables.
       const o = id ? this.floor.objects.find(ob => ob.id === id) : undefined;
       this.store.set({ previewTableId: o?.table ? o.id : null });
+      if (o?.table) {
+        haptic.tick();
+      }
       return;
     }
     if (id !== s.selectedId) {

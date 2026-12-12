@@ -83,3 +83,24 @@ Simulator (Maestro): owner creates → hours → tables → publish → guest se
 - Two holds or reservations can never overlap on a table (engine tests); a second guest is refused in the simulator.
 - A guest booking made on the guest account appears in the owner's Reservations and Live Floor after switching accounts, and the owner can seat and complete it.
 - Draft and archived restaurants never appear in guest discovery.
+
+## 11. Status
+
+| Phase | State | Evidence |
+|---|---|---|
+| 1. Error handling and data integrity | done | Unit tests (`restaurants`, `booking`, `layout-engine`); D1–D8 fixed |
+| 2. Settings and table inspector | done | iOS flow `20-owner-publish` |
+| 3. Booking engine | done | `booking/__tests__` (overlap, holds, idempotency, lifecycle) |
+| 4. Guest app on real data | done | iOS flows `22-guest-book`, `24-second-guest` (overlap refused, 21:00 booked) |
+| 5. Live Floor and reservation actions | done | iOS flow `25-owner-seat-complete` |
+| 6. Builder views and setup missions | done | See below; iOS flow `26-owner-live-view` |
+
+Phase 6 in the builder:
+
+- **Design / Live / Guest** switch in the tool row. Only Design edits; Live and Guest are read-only and only inspect tables.
+- **Live view**: one day's stored bookings (today, up to 13 days ahead). Table discs on the plan get stronger the more of the day's opening hours they are booked; a strip shows booked guests per half hour against bookable seats, with the busiest half hour named; a table list is the non-3D fallback. Cancelled and no-show bookings do not count. Sample restaurants are labelled as generated demo data. Nothing is projected and no revenue is shown.
+- **Next step** card in Design view: the first unfinished item of the same readiness checklist that gates publishing. Tables jump to the Items tray; the rest open Settings.
+- **Layout hints** in the Room panel: tight gaps around tables (chairs included), no accessible table, nothing bookable for two, tables closed to booking. Labelled "Layout hints only. Not a building-code, fire-safety or accessibility check."
+- **Placement**: a newly placed item scales in with a small landing overshoot (0.26 s); instant with Reduce Motion. First load, room switches and model rebuilds do not animate.
+
+Not verified on this branch: Android, and Hermes `Intl` time zones on a physical device.

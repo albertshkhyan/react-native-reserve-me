@@ -25,7 +25,7 @@ if [[ "${1:-}" == demo ]]; then
 fi
 if [[ "${1:-}" == booking ]]; then
   # Continues from `demo`: publish, guest books, second guest, owner seats and completes.
-  segs=(20-owner-publish 21-owner-sign-out 22-guest-book 23-guest-sign-out 24-second-guest 25-owner-seat-complete)
+  segs=(20-owner-publish 21-owner-sign-out 22-guest-book 23-guest-sign-out 24-second-guest 25-owner-seat-complete 26-owner-live-view)
 fi
 
 if [[ "${ANDROID:-0}" == 1 ]]; then
