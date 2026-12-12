@@ -43,16 +43,22 @@ const Viewport = ({ onReady }: { onReady?: (scene: SceneController) => void }) =
   const cover = useRef(new Animated.Value(1)).current;
   const [covered, setCovered] = useState(true);
 
+  const measure = useCallback(() => {
+    viewRef.current?.measureInWindow((x, y, w, h) => {
+      interaction.viewport = { x, y, width: w, height: h };
+    });
+  }, [interaction]);
+
+  useEffect(() => interaction.addMeasurer(measure), [interaction, measure]);
+
   const onLayout = useCallback(
     (e: LayoutChangeEvent) => {
       const { width, height } = e.nativeEvent.layout;
       setSize(prev => (prev && prev.width === width && prev.height === height ? prev : { width, height }));
-      viewRef.current?.measureInWindow((x, y, w, h) => {
-        interaction.viewport = { x, y, width: w, height: h };
-      });
+      measure();
       sceneRef.current?.setViewSize(width, height);
     },
-    [interaction],
+    [measure],
   );
 
   const onContextCreate = useCallback(

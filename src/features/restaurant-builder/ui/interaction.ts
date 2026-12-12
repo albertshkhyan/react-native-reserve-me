@@ -52,6 +52,23 @@ export class BuilderInteraction {
   /** Window-space rectangle of the 3D viewport and the top of the bottom panel. */
   viewport = { x: 0, y: 0, width: 1, height: 1 };
   panelTop = Infinity;
+  /**
+   * Re-reads the window rectangles above. Layout-time measurements can be taken
+   * mid screen transition (the iOS push slides in from the right), so tray drags
+   * measure again when they start.
+   */
+  private measurers = new Set<() => void>();
+
+  addMeasurer(measure: () => void) {
+    this.measurers.add(measure);
+    return () => {
+      this.measurers.delete(measure);
+    };
+  }
+
+  remeasure() {
+    this.measurers.forEach(m => m());
+  }
   private drag: DragSession | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -171,6 +188,7 @@ export class BuilderInteraction {
     if (!this.scene || !this.editing) {
       return;
     }
+    this.remeasure();
     const s = this.store.getState();
     const object = makeObject(s.doc, assetId, this.scene.cameraTarget);
     this.drag = {

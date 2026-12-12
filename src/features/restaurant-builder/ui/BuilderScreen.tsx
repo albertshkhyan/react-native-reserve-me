@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -113,11 +113,15 @@ const Builder = ({ restaurant, store }: Loaded) => {
     return () => sub.remove();
   }, [store]);
 
-  const onBottomLayout = (_e: LayoutChangeEvent) => {
+  const measurePanel = useCallback(() => {
     bottomRef.current?.measureInWindow((_x, y) => {
       interaction.panelTop = y;
     });
-  };
+  }, [interaction]);
+
+  useEffect(() => interaction.addMeasurer(measurePanel), [interaction, measurePanel]);
+
+  const onBottomLayout = (_e: LayoutChangeEvent) => measurePanel();
 
   const preview = mode === 'preview';
 
