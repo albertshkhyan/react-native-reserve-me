@@ -12,6 +12,9 @@ import {
   Vec2,
   WallOpening,
   WallSide,
+  FloorZone,
+  zoneShape,
+  zoneSpec,
 } from '@features/layout-engine';
 import { buildModel, coverRadius, modelKey, overrideMaterials, setShadeGlow } from './models';
 import { BuiltWall, buildWalls, DoorLeaf } from './walls';
@@ -56,6 +59,22 @@ interface Entry {
 
 /** How long a newly placed object takes to scale in. */
 const GROW_SECONDS = 0.26;
+/** Frees the GPU buffers of everything under `root` (geometries, materials). */
+const disposeTree = (root: THREE.Object3D) =>
+  root.traverse(node => {
+    const mesh = node as THREE.Mesh;
+    mesh.geometry?.dispose();
+    const m = mesh.material;
+    (Array.isArray(m) ? m : m ? [m] : []).forEach(x => x.dispose());
+  });
+
+/** Screen position of a zone's label, in view points. */
+export interface ZoneLabelPosition {
+  x: number;
+  y: number;
+  visible: boolean;
+}
+
 /** A door takes this long to swing fully open. */
 const DOOR_SECONDS = 0.6;
 /** Smooth start and stop for a swinging door. */
@@ -124,6 +143,15 @@ export class SceneController {
   private openingId: string | null = null;
   /** An opening being dragged: drawn in place of its saved version. */
   private openingPreview: { o: WallOpening; validity: PlacementValidity } | null = null;
+  private zoneGroup = new THREE.Group();
+  private zonePlanes: THREE.Mesh[] = [];
+  private zoneKey = '';
+  private zoneId: string | null = null;
+  /** A zone being dragged: drawn in place of its saved version. */
+  private zonePreview: { z: FloorZone; validity: PlacementValidity } | null = null;
+  private labelKey = '';
+  /** Receives zone label positions after each drawn frame in which they moved. */
+  onZoneLabels?: (positions: Map<string, ZoneLabelPosition>) => void;
   private grid?: THREE.LineSegments;
   private floorMesh?: THREE.Mesh;
   private roomKey = '';
@@ -222,7 +250,15 @@ export class SceneController {
     this.sun.castShadow = false;
     this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.bias = -0.0005;
-    this.scene.add(this.hemi, this.sun, this.sun.target, this.roomGroup, this.markerRoot, this.objectsRoot);
+    this.scene.add(
+      this.hemi,
+      this.sun,
+      this.sun.target,
+      this.roomGroup,
+      this.zoneGroup,
+      this.markerRoot,
+      this.objectsRoot,
+    );
 
     this.selectionRing = new THREE.Mesh(
       new THREE.RingGeometry(0.92, 1, 64),
@@ -287,6 +323,7 @@ export class SceneController {
     const animateNew = !this.reduceMotion && this.floor?.id === floor.id;
     this.floor = floor;
     this.syncRoom(floor);
+    this.syncZones();
     const seen = new Set<string>();
     for (const o of floor.objects) {
       seen.add(o.id);
@@ -451,6 +488,7 @@ export class SceneController {
     }
     const sizeChanged = !this.roomKey.startsWith(`${r.width}|${r.length}|`);
     this.roomKey = key;
+    disposeTree(this.roomGroup);
     this.roomGroup.clear();
     this.walls = [];
 
@@ -657,6 +695,7 @@ export class SceneController {
     }
     this.syncSelection();
     this.syncOpeningMarks();
+    this.syncZones();
     // Guests see the room lower and closer, like walking in. Leaving the
     // preview returns the owner to exactly the view they were editing from.
     if (preview) {
@@ -858,6 +897,103 @@ export class SceneController {
     return { x: origin.x + direction.x * t, z: origin.z + direction.z * t };
   }
 
+  // ----- functional zones ------------------------------------------------------
+
+  /** Zones of the floor on screen, with a dragged zone in place of its saved version. */
+  private get shownZones(): FloorZone[] {
+    const p = this.zonePreview;
+    const zones = this.floor?.zones ?? [];
+    return p ? zones.map(z => (z.id === p.z.id ? p.z : z)) : zones;
+  }
+
+  private syncZones() {
+    const zones = this.shownZones;
+    const p = this.zonePreview;
+    const key = `${JSON.stringify(zones)}|${this.zoneId}|${p?.validity}|${this.preview}`;
+    if (key === this.zoneKey) {
+      return;
+    }
+    this.zoneKey = key;
+    disposeTree(this.zoneGroup);
+    this.zoneGroup.clear();
+    this.zonePlanes = [];
+    for (const z of zones) {
+      const spec = zoneSpec(z.kind);
+      const selected = z.id === this.zoneId;
+      const dragged = p?.z.id === z.id;
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(z.width, z.depth),
+        new THREE.MeshBasicMaterial({
+          color: spec.color,
+          transparent: true,
+          opacity: this.preview ? 0.14 : selected || dragged ? 0.38 : 0.24,
+          depthWrite: false,
+        }),
+      );
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.set(z.center.x, 0.003, z.center.z);
+      plane.userData.zoneId = z.id;
+      const shape = zoneShape(z);
+      const pts = shape.kind === 'poly' ? shape.points : [];
+      const outline = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(pts.map(q => new THREE.Vector3(q.x, 0.006, q.z))),
+        new THREE.LineBasicMaterial({
+          color: dragged ? VALIDITY_COLORS[p!.validity] : selected ? VALIDITY_COLORS.selected : spec.color,
+        }),
+      );
+      this.zoneGroup.add(plane, outline);
+      this.zonePlanes.push(plane);
+    }
+    this.labelKey = '';
+    this.invalidate();
+  }
+
+  /** Id of the zone under a view coordinate, if any. */
+  pickZone(x: number, y: number): string | null {
+    this.setRay(x, y);
+    const hits = this.raycaster.intersectObjects(this.zonePlanes, false);
+    return (hits[0]?.object.userData.zoneId as string | undefined) ?? null;
+  }
+
+  setSelectedZone(id: string | null) {
+    if (id === this.zoneId) {
+      return;
+    }
+    this.zoneId = id;
+    this.syncZones();
+  }
+
+  /** Draws `z` in place of the saved zone with the same id while it is dragged; null ends it. */
+  setZonePreview(z: FloorZone | null, validity: PlacementValidity = 'valid') {
+    this.zonePreview = z ? { z, validity } : null;
+    this.syncZones();
+  }
+
+  /** Projects zone centres to the view and reports them when they moved. */
+  private reportZoneLabels() {
+    if (!this.onZoneLabels) {
+      return;
+    }
+    const { width, height } = this.viewSize;
+    const out = new Map<string, ZoneLabelPosition>();
+    const v = new THREE.Vector3();
+    for (const z of this.shownZones) {
+      v.set(z.center.x, 0, z.center.z).project(this.camera);
+      const x = ((v.x + 1) / 2) * width;
+      const y = ((1 - v.y) / 2) * height;
+      out.set(z.id, {
+        x: Math.round(x),
+        y: Math.round(y),
+        visible: v.z > -1 && v.z < 1 && x >= 0 && x <= width && y >= 0 && y <= height,
+      });
+    }
+    const key = JSON.stringify([...out]);
+    if (key !== this.labelKey) {
+      this.labelKey = key;
+      this.onZoneLabels(out);
+    }
+  }
+
   /** Id of the door, window or passage under a view coordinate (in the wall or its floor mark). */
   pickOpening(x: number, y: number): string | null {
     this.setRay(x, y);
@@ -967,6 +1103,7 @@ export class SceneController {
       try {
         this.applyCamera();
         this.renderer.render(this.scene, this.camera);
+        this.reportZoneLabels();
         // expo-gl 13 on this setup only presents flushed frames.
         this.gl.flush();
         this.gl.endFrameEXP();

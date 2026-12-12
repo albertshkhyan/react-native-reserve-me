@@ -136,6 +136,23 @@ export interface WallOpening {
   entrance?: boolean;
 }
 
+export type ZoneKind = 'kitchen' | 'bar' | 'reception' | 'restrooms' | 'entrance';
+
+/**
+ * A functional area of a room, drawn on the floor: an axis-aligned
+ * rectangle. Zones describe the room; they never change whether a table can
+ * be booked, they only refuse placing a bookable table where guests can't sit.
+ */
+export interface FloorZone {
+  id: string;
+  kind: ZoneKind;
+  center: Vec2;
+  /** Size along x. */
+  width: number;
+  /** Size along z. */
+  depth: number;
+}
+
 export interface Floor {
   id: string;
   name: string;
@@ -144,6 +161,8 @@ export interface Floor {
   objects: PlacedObject[];
   /** Absent in documents saved before openings existed: no openings. */
   openings?: WallOpening[];
+  /** Absent in documents saved before zones existed: no zones. */
+  zones?: FloorZone[];
 }
 
 export interface LayoutDocument {

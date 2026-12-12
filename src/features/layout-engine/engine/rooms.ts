@@ -7,6 +7,8 @@ import { Floor, FloorKind, LayoutDocument, ROOM_LIMITS, RoomSpec } from './types
 import { OpResult } from './tableOps';
 import { checkOpening, openingsOf } from './openings';
 import { WALL_LABELS, openingLabel } from './walls';
+import { zonesOf } from './zoneOps';
+import { zoneSpec } from './areas';
 
 /** Plain-language problem with a room size, or null when it is allowed. */
 export const validateRoomSize = (width: number, length: number): string | null => {
@@ -61,6 +63,17 @@ export const resizeRoom = (
       return {
         ok: false,
         error: `The ${openingLabel(o).toLowerCase()} on the ${WALL_LABELS[o.side].toLowerCase()} wouldn’t fit (${problem.charAt(0).toLowerCase()}${problem.slice(1)}). Move it first.`,
+      };
+    }
+  }
+  for (const z of zonesOf(floor)) {
+    if (
+      Math.abs(z.center.x) + z.width / 2 > room.width / 2 + 1e-6 ||
+      Math.abs(z.center.z) + z.depth / 2 > room.length / 2 + 1e-6
+    ) {
+      return {
+        ok: false,
+        error: `The ${zoneSpec(z.kind).label.toLowerCase()} area would be outside the walls. Move or shrink it first.`,
       };
     }
   }

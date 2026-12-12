@@ -33,6 +33,13 @@ import {
   openingsOf,
   WALL_LABELS,
   WALL_SIDES,
+  findZone,
+  ZONE_KINDS,
+  ZONE_LIMITS,
+  ZONE_SPECS,
+  ZONE_STEP,
+  zoneSpec,
+  zonesOf,
 } from '@features/layout-engine';
 import { VALIDITY_COLORS } from '../render/SceneController';
 import { useBuilder } from '../state/builderStore';
@@ -245,6 +252,77 @@ export const Inspector = () => {
           </View>
         </>
       )}
+    </View>
+  );
+};
+
+const metres = (v: number) => `${Number.isInteger(v) ? v : v.toFixed(2).replace(/0$/, '')} m`;
+
+/** The selected zone. Moving and sizing work with buttons as well as by dragging. */
+export const ZoneInspector = () => {
+  const interaction = useInteraction();
+  const z = useBuilder(interaction.store, s => findZone(getFloor(s.doc, s.floorId), s.zoneId));
+  if (!z) {
+    return null;
+  }
+  const spec = zoneSpec(z.kind);
+  const { min, max } = ZONE_LIMITS;
+  const step = ZONE_STEP;
+  return (
+    <View testID="zone-inspector">
+      <View style={styles.inspectorHead}>
+        <View style={styles.flex}>
+          <Text style={styles.title} testID="zone-title">
+            {spec.label}
+          </Text>
+          <Text style={styles.sub} testID="zone-note">
+            {spec.note} Drag it to move.
+          </Text>
+        </View>
+        <IconButton icon="check" label="Done" onPress={() => interaction.selectZone(null)} testID="zone-done" />
+      </View>
+      <View style={styles.miniRow}>
+        <Mini
+          label="Width"
+          value={metres(z.width)}
+          onMinus={() => interaction.editZone({ width: Math.max(min, z.width - step) })}
+          onPlus={() => interaction.editZone({ width: Math.min(max, z.width + step) })}
+          testID="zone-width"
+        />
+        <Mini
+          label="Depth"
+          value={metres(z.depth)}
+          onMinus={() => interaction.editZone({ depth: Math.max(min, z.depth - step) })}
+          onPlus={() => interaction.editZone({ depth: Math.min(max, z.depth + step) })}
+          testID="zone-depth"
+        />
+      </View>
+      <View style={styles.miniRow}>
+        <Mini
+          label="Left–right"
+          value={metres(z.center.x)}
+          onMinus={() => interaction.editZone({ center: { ...z.center, x: z.center.x - step } })}
+          onPlus={() => interaction.editZone({ center: { ...z.center, x: z.center.x + step } })}
+          testID="zone-x"
+        />
+        <Mini
+          label="Back–front"
+          value={metres(z.center.z)}
+          onMinus={() => interaction.editZone({ center: { ...z.center, z: z.center.z - step } })}
+          onPlus={() => interaction.editZone({ center: { ...z.center, z: z.center.z + step } })}
+          testID="zone-z"
+        />
+      </View>
+      <View style={styles.actions}>
+        <IconButton
+          icon="trash"
+          label={`Remove ${spec.label.toLowerCase()}`}
+          text="Delete"
+          showLabel
+          onPress={() => interaction.removeSelectedZone()}
+          testID="zone-delete"
+        />
+      </View>
     </View>
   );
 };
@@ -590,6 +668,29 @@ export const RoomPanel = () => {
               label={describeOpening(o)}
               onPress={() => interaction.selectOpening(o.id)}
               testID={`opening-${i}`}
+            />
+          ))}
+        </View>
+      )}
+      <Text style={[styles.stepperLabel, styles.gap14]}>Areas</Text>
+      <View style={styles.wrapRow}>
+        {ZONE_KINDS.map(kind => (
+          <SmallChip
+            key={kind}
+            label={`+ ${ZONE_SPECS[kind].label}`}
+            onPress={() => interaction.addZone(kind)}
+            testID={`add-zone-${kind}`}
+          />
+        ))}
+      </View>
+      {zonesOf(floor).length > 0 && (
+        <View style={styles.wrapRow}>
+          {zonesOf(floor).map((z, i) => (
+            <SmallChip
+              key={z.id}
+              label={zoneSpec(z.kind).label}
+              onPress={() => interaction.selectZone(z.id)}
+              testID={`zone-${i}`}
             />
           ))}
         </View>

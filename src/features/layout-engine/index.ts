@@ -19,6 +19,8 @@ export * from './engine/themes';
 export * from './engine/rooms';
 export * from './engine/walls';
 export * from './engine/openings';
+export * from './engine/areas';
+export * from './engine/zoneOps';
 export * from './engine/templates';
 export * from './engine/ids';
 export * from './assets/registry';

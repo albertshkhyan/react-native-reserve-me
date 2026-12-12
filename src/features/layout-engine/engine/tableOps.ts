@@ -3,6 +3,8 @@ import { maxChairs } from './chairs';
 import { createId } from './ids';
 import { getFloor, touch, updateObject } from './document';
 import { validateTableConfig } from './tables';
+import { staffZoneFor } from './placement';
+import { zoneSpec } from './areas';
 import { LayoutDocument, PlacedObject, TableCombination, TableConfig } from './types';
 
 export type OpResult = { ok: true; doc: LayoutDocument } | { ok: false; error: string };
@@ -50,6 +52,13 @@ export const updateTable = (
     allTables(doc).some(t => t.table.number === next.number)
   ) {
     return { ok: false, error: `Table ${next.number} already exists` };
+  }
+  const staffZone = staffZoneFor(found.floor, { ...found.object, table: next });
+  if (staffZone) {
+    return {
+      ok: false,
+      error: `Bookable tables can’t go in the ${zoneSpec(staffZone.kind).label.toLowerCase()}. Move it out first.`,
+    };
   }
   let out = updateObject(doc, objectId, o => ({ ...o, table: next }), found.floor.id);
   if (next.number >= out.nextTableNumber) {

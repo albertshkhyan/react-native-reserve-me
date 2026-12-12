@@ -49,6 +49,15 @@ import {
   snapOffset,
   updateOpening,
   WallOpening,
+  addZone,
+  checkZone,
+  findZone,
+  FloorZone,
+  removeZone,
+  updateZone,
+  ZoneKind,
+  ZonePatch,
+  zoneSpec,
 } from '@features/layout-engine';
 import { SceneController } from '../render/SceneController';
 import { BuilderStore } from '../state/builderStore';
@@ -65,6 +74,15 @@ export type Notice = { text: string; tone: 'info' | 'warning' | 'error' };
 interface OpeningDrag {
   original: WallOpening;
   candidate: WallOpening;
+  error: string | null;
+}
+
+/** A functional zone being moved. */
+interface ZoneDrag {
+  original: FloorZone;
+  candidate: FloorZone;
+  /** Offset from the finger's floor point to the zone centre. */
+  offset: Vec2;
   error: string | null;
 }
 
@@ -115,6 +133,7 @@ export class BuilderInteraction {
   readOnly = false;
   private drag: DragSession | null = null;
   private openingDrag: OpeningDrag | null = null;
+  private zoneDrag: ZoneDrag | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -134,7 +153,8 @@ export class BuilderInteraction {
     if (this.noticeTimer) {
       clearTimeout(this.noticeTimer);
     }
-    this.noticeTimer = setTimeout(() => this.onNotice(null), 2400);
+    // Refusals carry a reason to read; they stay longer than confirmations.
+    this.noticeTimer = setTimeout(() => this.onNotice(null), tone === 'info' ? 2400 : 4000);
   }
 
   get editing() {
@@ -171,13 +191,26 @@ export class BuilderInteraction {
       }
       return;
     }
-    // Nothing on the floor: a door, window or passage in the wall, or its floor mark.
+    // Nothing on the floor: a door, window or passage in the wall (or its
+    // floor mark), else a zone.
     const opening = this.scene?.pickOpening(x, y) ?? null;
-    if (opening !== s.openingId || s.selectedId) {
-      this.store.set({ selectedId: null, openingId: opening });
-      if (opening) {
+    if (opening) {
+      if (opening !== s.openingId) {
+        this.store.set({ openingId: opening });
         haptic.tick();
       }
+      return;
+    }
+    const zone = this.scene?.pickZone(x, y) ?? null;
+    if (zone) {
+      if (zone !== s.zoneId) {
+        this.store.set({ zoneId: zone });
+        haptic.tick();
+      }
+      return;
+    }
+    if (s.selectedId || s.openingId || s.zoneId) {
+      this.store.set({ selectedId: null, openingId: null, zoneId: null });
     }
   }
 
@@ -236,6 +269,22 @@ export class BuilderInteraction {
       haptic.tick();
       return true;
     }
+    if (this.scene && !this.readOnly && s.mode === 'edit' && s.zoneId) {
+      const z = findZone(this.floor, s.zoneId);
+      const p = this.scene.floorPoint(x, y);
+      if (!z || !p || this.scene.pickZone(x, y) !== z.id) {
+        return false;
+      }
+      this.zoneDrag = {
+        original: z,
+        candidate: z,
+        offset: { x: z.center.x - p.x, z: z.center.z - p.z },
+        error: null,
+      };
+      this.store.set({ feedback: { validity: 'valid', conflicts: [], label: 'Fits here' } });
+      haptic.tick();
+      return true;
+    }
     if (!this.scene || this.readOnly || s.mode !== 'edit' || !s.selectedId) {
       return false;
     }
@@ -266,6 +315,10 @@ export class BuilderInteraction {
       this.updateOpeningDrag(this.scene?.floorPoint(x, y) ?? null);
       return;
     }
+    if (this.zoneDrag) {
+      this.updateZoneDrag(this.scene?.floorPoint(x, y) ?? null);
+      return;
+    }
     this.updateDrag(this.scene?.floorPoint(x, y) ?? null, false);
   }
 
@@ -294,6 +347,57 @@ export class BuilderInteraction {
         haptic.tick();
       }
     }
+  }
+
+  private updateZoneDrag(p: Vec2 | null) {
+    const d = this.zoneDrag;
+    if (!d || !this.scene || !p) {
+      return;
+    }
+    const center = snapPosition({ x: p.x + d.offset.x, z: p.z + d.offset.z });
+    if (center.x === d.candidate.center.x && center.z === d.candidate.center.z) {
+      return;
+    }
+    const candidate = { ...d.candidate, center };
+    const error = checkZone(this.floor, candidate);
+    const verdictChanged = error !== d.error;
+    d.candidate = candidate;
+    d.error = error;
+    this.scene.setZonePreview(candidate, error ? 'invalid' : 'valid');
+    if (verdictChanged) {
+      this.store.set({
+        feedback: error
+          ? { validity: 'invalid', conflicts: [], reason: error, label: error }
+          : { validity: 'valid', conflicts: [], label: 'Fits here' },
+      });
+      if (error) {
+        haptic.tick();
+      }
+    }
+  }
+
+  private endZoneDrag(d: ZoneDrag, cancelled: boolean) {
+    this.scene?.setZonePreview(null);
+    this.store.set({ feedback: null });
+    const moved =
+      d.candidate.center.x !== d.original.center.x || d.candidate.center.z !== d.original.center.z;
+    if (cancelled || !moved) {
+      return;
+    }
+    if (d.error) {
+      haptic.refuse();
+      this.notify(`${d.error} — not moved`, 'error');
+      return;
+    }
+    const s = this.store.getState();
+    const result = updateZone(s.doc, s.floorId, d.original.id, { center: d.candidate.center });
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    this.store.commit(result.doc);
+    haptic.place();
   }
 
   private endOpeningDrag(d: OpeningDrag, cancelled: boolean) {
@@ -338,7 +442,7 @@ export class BuilderInteraction {
       candidate: object,
       check: { validity: 'invalid', conflicts: [], reason: 'cancel' },
     };
-    this.store.set({ selectedId: null, openingId: null });
+    this.store.set({ selectedId: null, openingId: null, zoneId: null });
     haptic.tick();
   }
 
@@ -354,6 +458,12 @@ export class BuilderInteraction {
       const od = this.openingDrag;
       this.openingDrag = null;
       this.endOpeningDrag(od, cancelled);
+      return;
+    }
+    if (this.zoneDrag) {
+      const zd = this.zoneDrag;
+      this.zoneDrag = null;
+      this.endZoneDrag(zd, cancelled);
       return;
     }
     const d = this.drag;
@@ -388,7 +498,56 @@ export class BuilderInteraction {
   }
 
   get dragging() {
-    return this.drag !== null || this.openingDrag !== null;
+    return this.drag !== null || this.openingDrag !== null || this.zoneDrag !== null;
+  }
+
+  // ----- functional zones --------------------------------------------------------
+
+  /** Adds a zone near the middle of the view. */
+  addZone(kind: ZoneKind) {
+    const s = this.store.getState();
+    const result = addZone(s.doc, s.floorId, kind, this.scene?.cameraTarget ?? { x: 0, z: 0 });
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    this.store.commit(result.doc, { zoneId: result.id! });
+    haptic.place();
+  }
+
+  selectZone(id: string | null) {
+    this.store.set({ zoneId: id, selectedId: null, openingId: null });
+  }
+
+  /** Moves or resizes the selected zone; refused with the reason. */
+  editZone(patch: ZonePatch) {
+    const s = this.store.getState();
+    const z = findZone(this.floor, s.zoneId);
+    if (!z) {
+      return;
+    }
+    const result = updateZone(s.doc, s.floorId, z.id, patch);
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    this.store.commit(result.doc);
+    haptic.tick();
+  }
+
+  removeSelectedZone() {
+    const s = this.store.getState();
+    const z = findZone(this.floor, s.zoneId);
+    if (!z) {
+      return;
+    }
+    const result = removeZone(s.doc, s.floorId, z.id);
+    if (result.ok) {
+      this.store.commit(result.doc, { zoneId: null });
+      this.notify(`${zoneSpec(z.kind).label} removed — Undo to restore`);
+    }
   }
 
   // ----- doors, windows and passages -------------------------------------------
@@ -402,12 +561,12 @@ export class BuilderInteraction {
       this.notify(result.error, 'error');
       return;
     }
-    this.store.commit(result.doc, { openingId: result.id!, selectedId: null });
+    this.store.commit(result.doc, { openingId: result.id! });
     haptic.place();
   }
 
   selectOpening(id: string | null) {
-    this.store.set({ openingId: id, selectedId: null });
+    this.store.set({ openingId: id, selectedId: null, zoneId: null });
   }
 
   private get selectedOpening() {
@@ -630,7 +789,7 @@ export class BuilderInteraction {
     if (floorId === s.floorId) {
       return;
     }
-    this.store.set({ floorId, selectedId: null, openingId: null, previewTableId: null });
+    this.store.set({ floorId, selectedId: null, openingId: null, zoneId: null, previewTableId: null });
     // A short fade-and-frame when changing rooms.
     setTimeout(() => this.scene?.frameRoom(), 0);
     haptic.tick();
@@ -644,7 +803,7 @@ export class BuilderInteraction {
       this.notify(result.error, 'error');
       return;
     }
-    this.store.commit(result.doc, { floorId: result.id!, selectedId: null, openingId: null });
+    this.store.commit(result.doc, { floorId: result.id!, selectedId: null, openingId: null, zoneId: null });
     setTimeout(() => this.scene?.frameRoom(), 0);
     haptic.place();
   }
@@ -667,7 +826,7 @@ export class BuilderInteraction {
       this.notify(result.error, 'error');
       return;
     }
-    this.store.commit(result.doc, { floorId: result.doc.floors[0].id, selectedId: null, openingId: null });
+    this.store.commit(result.doc, { floorId: result.doc.floors[0].id, selectedId: null, openingId: null, zoneId: null });
     setTimeout(() => this.scene?.frameRoom(), 0);
   }
 

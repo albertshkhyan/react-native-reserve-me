@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { addObject, addOpening, createLayout, LayoutDocument, layoutStats, makeObject } from '@features/layout-engine';
+import { addObject, addOpening, addZone, createLayout, LayoutDocument, layoutStats, makeObject } from '@features/layout-engine';
 import { createBuilderStore } from '../state/builderStore';
 
 describe('builder store', () => {
@@ -163,6 +163,14 @@ describe('builder store', () => {
     expect(store.getState().selectedId).toBeNull();
     store.undo();
     expect(store.getState().openingId).toBeNull();
+    const zone = addZone(store.getState().doc, undefined, 'bar', { x: 4, z: 6 });
+    if (!zone.ok) {
+      throw new Error(zone.error);
+    }
+    store.commit(zone.doc, { zoneId: zone.id! });
+    expect(store.getState()).toMatchObject({ zoneId: zone.id, selectedId: null, openingId: null });
+    store.set({ selectedId: table.id });
+    expect(store.getState().zoneId).toBeNull();
   });
 
   it('writes the draft on dispose when edits are unsaved', () => {

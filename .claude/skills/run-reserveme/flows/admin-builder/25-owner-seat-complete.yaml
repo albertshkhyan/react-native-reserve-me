@@ -21,8 +21,15 @@ appId: org.reactjs.native.example.reserveme
     visible:
       id: "day-.*"
     timeout: 5000
-# The bookings are tomorrow.
-- tapOn: "Tomorrow"
+# The guest took the next free 19:00: tonight when the suite runs before
+# 19:00 (or after midnight), otherwise tomorrow.
+- tapOn: "Today"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible: "19:00, Guest, Table 3.*"
+    commands:
+      - tapOn: "Tomorrow"
 - extendedWaitUntil:
     visible: "19:00, Guest, Table 3, 2 guests, Confirmed, Online"
     timeout: 5000

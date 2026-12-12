@@ -131,7 +131,7 @@ Budgets are set per device once the probe has run on real phones (D2). The probe
 | Layout hints (not compliance) | 5 | 6 | done (spec 1) | flow 26 |
 | Doors, double doors, windows, open passages, guest entrance (2A) | 1 | 2 | done* | `openings.test.ts` (12 tests); flow 16; simulator screenshots |
 | Door opening animation | 1 | 2 | done* | `SceneController.stepDoors`; judged by eye |
-| Functional zones (2B) | 1 | 2 | not started | |
+| Functional zones: kitchen, bar, reception, restrooms, entrance area (2B) | 1 | 2 | done* | `zones.test.ts` (10 tests); flow 17; simulator screenshots |
 | Levels with stairs | 1 | 2 | not started | |
 | Navigation grid + A* | 5 | 3 | not started | |
 | Characters + state machine | 4 | 3 | blocked on D1 | |
@@ -158,4 +158,10 @@ Budgets are set per device once the probe has run on real phones (D2). The probe
 - A room resize is refused if an opening would no longer fit. Openings keep their offset from the wall's middle, so a centred door stays centred.
 - New openings go on the wall the camera faces across the room, so they appear in view. In Design view the selected door swings open (instantly under Reduce Motion); in Guest view the entrance stands open. Every inspector control (wall, position, width, hinge, entrance, delete) works without dragging.
 - Not built in 2A: dragging a door along the walls in a Maestro flow (Maestro can't target a wall reliably; the drag shares its code path with the inspector's position control), custom room shapes, and inner walls (2C).
-
+- **2B, zones.** Each room can have kitchen, bar, reception, restroom and entrance areas. They are stored per room as `zones` (optional; schema stays v2). Each is an axis-aligned rectangle, 1–20 m a side in 0.5 m steps, moved on the 0.25 m grid, inside the walls and not overlapping another zone. An unknown kind from a newer app is kept and drawn grey with no rules.
+- Kitchen and restrooms are staff-only. A bookable table (chairs included) is refused there, with the reason. A kitchen can't be placed over a bookable table, and a table standing in one can't be made bookable. A staff table (not bookable) may stand in a kitchen. Bar, reception and entrance areas take tables.
+- Zones never change a table's settings or availability (tested). A room resize that would leave a zone outside is refused.
+- Zones are drawn as tinted floor areas with an outline. Their names are native labels laid over the 3D view and moved without re-rendering React. Labels show in every view, so guests see where the bar and restrooms are.
+- Rebuilding the room or the zones now frees the old GPU geometry. Before 2A the room was rebuilt rarely; dragging a door rebuilds it every 0.1 m.
+- Not built in 2B: rotated or non-rectangular zones, and hints such as "reception far from the entrance" (these need the navigation grid, Phase 3).
+- **Found while verifying 2B:** flows 25 and 26 assumed the guest's 19:00 booking falls tomorrow, which only holds when the suite runs after 19:00. They now look at today first. Refusal and warning toasts stay 4 s (info stays 2.4 s): 2.4 s was short for reading a reason, and one run missed the "seats at most 6" toast.

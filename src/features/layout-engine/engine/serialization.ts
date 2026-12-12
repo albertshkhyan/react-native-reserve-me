@@ -90,6 +90,20 @@ const validate = (doc: any): string | null => {
         }
       }
     }
+    if (floor.zones !== undefined) {
+      if (!Array.isArray(floor.zones)) {
+        return 'Bad zone list';
+      }
+      for (const z of floor.zones) {
+        // An unknown kind (newer app) is kept and drawn grey, with no rules.
+        if (typeof z?.id !== 'string' || typeof z.kind !== 'string') {
+          return 'Bad zone';
+        }
+        if (!isNum(z.center?.x) || !isNum(z.center?.z) || !isNum(z.width) || !isNum(z.depth) || z.width <= 0 || z.depth <= 0) {
+          return `Bad zone size on ${z.id}`;
+        }
+      }
+    }
     for (const o of floor.objects) {
       if (typeof o?.id !== 'string' || typeof o.assetId !== 'string') {
         return 'Bad object';

@@ -2,6 +2,7 @@ import { useRef, useSyncExternalStore } from 'react';
 import {
   AssetCategory,
   findOpening,
+  findZone,
   History,
   getFloor,
   LayoutDocument,
@@ -26,8 +27,10 @@ export interface BuilderState {
   doc: LayoutDocument;
   floorId: string;
   selectedId: string | null;
-  /** Selected door, window or passage; never set together with `selectedId`. */
+  /** Selected door, window or passage. At most one of selectedId, openingId and zoneId is set. */
   openingId: string | null;
+  /** Selected functional zone (kitchen, bar, …). */
+  zoneId: string | null;
   mode: EditorMode;
   canUndo: boolean;
   canRedo: boolean;
@@ -44,6 +47,8 @@ export interface BuilderState {
 }
 
 type Listener = () => void;
+
+const SELECTION_KEYS = ['selectedId', 'openingId', 'zoneId'] as const;
 
 export interface BuilderStore {
   getState(): BuilderState;
@@ -86,6 +91,7 @@ export const createBuilderStore = (
     floorId: getFloor(initial).id,
     selectedId: null,
     openingId: null,
+    zoneId: null,
     mode: 'edit',
     canUndo: false,
     canRedo: false,
@@ -130,11 +136,14 @@ export const createBuilderStore = (
 
   const setState = (patch: Partial<BuilderState>) => {
     state = { ...state, ...patch };
-    // One selection at a time: the newer of an object and an opening wins.
-    if (patch.openingId) {
-      state.selectedId = null;
-    } else if (patch.selectedId) {
-      state.openingId = null;
+    // One selection at a time: the one this patch sets wins.
+    const picked = SELECTION_KEYS.find(k => patch[k]);
+    if (picked) {
+      for (const k of SELECTION_KEYS) {
+        if (k !== picked) {
+          state[k] = null;
+        }
+      }
     }
     emit();
   };
@@ -146,6 +155,8 @@ export const createBuilderStore = (
 
   const keepOpeningValid = (doc: LayoutDocument, id: string | null) =>
     id && findOpening(getFloor(doc, state.floorId), id) ? id : null;
+  const keepZoneValid = (doc: LayoutDocument, id: string | null) =>
+    id && findZone(getFloor(doc, state.floorId), id) ? id : null;
 
   const saveNow = async () => {
     if (timer) {
@@ -194,6 +205,7 @@ export const createBuilderStore = (
       doc,
       selectedId: keepSelectionValid(doc, 'selectedId' in patch ? patch.selectedId ?? null : state.selectedId),
       openingId: keepOpeningValid(doc, 'openingId' in patch ? patch.openingId ?? null : state.openingId),
+      zoneId: keepZoneValid(doc, 'zoneId' in patch ? patch.zoneId ?? null : state.zoneId),
       canUndo: history.canUndo,
       canRedo: history.canRedo,
       save: doc === savedDoc ? 'saved' : 'unsaved',

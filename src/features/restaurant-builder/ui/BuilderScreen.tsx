@@ -28,6 +28,7 @@ import {
   NoticeToast,
   OpeningInspector,
   PreviewCard,
+  ZoneInspector,
   RoomPanel,
   SaveBadge,
   StatsLine,
@@ -215,6 +216,7 @@ const Builder = ({ restaurant: initialRestaurant, store, missing, restored, sett
   const mode = useBuilder(store, s => s.mode);
   const hasSelection = useBuilder(store, s => s.selectedId !== null);
   const hasOpening = useBuilder(store, s => s.openingId !== null);
+  const hasZone = useBuilder(store, s => s.zoneId !== null);
   const panel = useBuilder(store, s => s.panel);
   const canUndo = useBuilder(store, s => s.canUndo);
   const canRedo = useBuilder(store, s => s.canRedo);
@@ -251,7 +253,7 @@ const Builder = ({ restaurant: initialRestaurant, store, missing, restored, sett
   const live = mode === 'live';
   const setView = (next: EditorMode) => {
     if (next !== store.getState().mode) {
-      store.set({ mode: next, selectedId: null, openingId: null, previewTableId: null });
+      store.set({ mode: next, selectedId: null, openingId: null, zoneId: null, previewTableId: null });
     }
   };
 
@@ -334,6 +336,8 @@ const Builder = ({ restaurant: initialRestaurant, store, missing, restored, sett
             <Inspector />
           ) : hasOpening ? (
             <OpeningInspector />
+          ) : hasZone ? (
+            <ZoneInspector />
           ) : (
             <>
               <NextStep restaurant={restaurant} settingsRoute={settingsRoute} />
