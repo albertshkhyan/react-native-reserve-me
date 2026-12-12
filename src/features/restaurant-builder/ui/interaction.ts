@@ -13,7 +13,6 @@ import {
   setChairCount,
   setFloorMaterial,
   setTimeOfDay,
-  transformObject,
   degToRad,
   checkPlacement,
   snapPosition,
@@ -61,6 +60,23 @@ import {
   ZoneKind,
   ZonePatch,
   zoneSpec,
+  alignToNeighbours,
+  arrangeObjects,
+  Arrangement,
+  duplicateObjects,
+  expandToGroups,
+  Guide,
+  groupMembers,
+  groupObjects,
+  isWholeGroup,
+  measurePoint,
+  mirrorObjects,
+  moveObjects,
+  nameOf,
+  OpResult,
+  rotateObjects,
+  ungroupObjects,
+  updateObject,
 } from '@features/layout-engine';
 import { SceneController } from '../render/SceneController';
 import { BuilderStore } from '../state/builderStore';
@@ -86,6 +102,15 @@ interface ZoneDrag {
   candidate: FloorZone;
   /** Offset from the finger's floor point to the zone centre. */
   offset: Vec2;
+  error: string | null;
+}
+
+/** Several selected items dragged together. */
+interface GroupDrag {
+  originals: PlacedObject[];
+  /** Floor point where the finger went down. */
+  start: Vec2;
+  delta: Vec2;
   error: string | null;
 }
 
@@ -137,6 +162,8 @@ export class BuilderInteraction {
   private drag: DragSession | null = null;
   private openingDrag: OpeningDrag | null = null;
   private zoneDrag: ZoneDrag | null = null;
+  private groupDrag: GroupDrag | null = null;
+  private guideKey = '';
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -187,11 +214,23 @@ export class BuilderInteraction {
       }
       return;
     }
-    if (id) {
-      if (id !== s.selectedId) {
-        this.store.set({ selectedId: id });
+    if (s.measure) {
+      // Measuring: each tap is a point; a third tap starts a new measurement.
+      const p = this.scene?.floorPoint(x, y) ?? null;
+      if (p) {
+        const point = measurePoint(this.floor, p);
+        const m = s.measure;
+        this.store.set({ measure: m.a && !m.b ? { a: m.a, b: point } : { a: point, b: null } });
         haptic.tick();
       }
+      return;
+    }
+    if (id) {
+      this.tapObject(id);
+      return;
+    }
+    if (s.multiSelect) {
+      // A missed tap while picking several items keeps the selection.
       return;
     }
     // Nothing on the floor: a door, window or passage in the wall (or its
@@ -217,6 +256,46 @@ export class BuilderInteraction {
     }
   }
 
+  /** The selected items: the primary one first. */
+  selectionIds(): string[] {
+    const s = this.store.getState();
+    return s.selectedId ? [s.selectedId, ...s.extraIds] : [];
+  }
+
+  private setSelection(ids: string[], patch: Partial<ReturnType<BuilderStore['getState']>> = {}) {
+    this.store.set({ selectedId: ids[0] ?? null, extraIds: ids.slice(1), ...patch });
+  }
+
+  /**
+   * A tap on an item. Grouped items are selected together; a tap on a
+   * member of the selected group then picks that one item. With "Select
+   * more" on, taps add items (whole groups) or take them out.
+   */
+  private tapObject(id: string) {
+    const s = this.store.getState();
+    const floor = this.floor;
+    const current = this.selectionIds();
+    if (s.multiSelect && current.length) {
+      const touched = expandToGroups(floor, [id]);
+      const allIn = touched.every(t => current.includes(t));
+      const next = allIn ? current.filter(c => !touched.includes(c)) : [...current, ...touched.filter(t => !current.includes(t))];
+      this.setSelection(next, { multiSelect: next.length > 0 });
+      haptic.tick();
+      return;
+    }
+    const members = groupMembers(floor, id);
+    if (members.length > 1) {
+      const groupSelected = current.length === members.length && members.every(m => current.includes(m));
+      this.setSelection(groupSelected ? [id] : [id, ...members.filter(m => m !== id)]);
+      haptic.tick();
+      return;
+    }
+    if (id !== s.selectedId || s.extraIds.length) {
+      this.setSelection([id]);
+      haptic.tick();
+    }
+  }
+
   // ----- dragging ------------------------------------------------------------
 
   private label(check: PlacementCheck) {
@@ -226,12 +305,21 @@ export class BuilderInteraction {
     return check.reason ?? (check.validity === 'invalid' ? 'Does not fit' : 'Tight');
   }
 
+  private showGuides(guides: Guide[]) {
+    const key = JSON.stringify(guides);
+    if (key !== this.guideKey) {
+      this.guideKey = key;
+      this.scene?.setGuides(guides);
+    }
+  }
+
   private updateDrag(floorPoint: Vec2 | null, overPanel: boolean) {
     const d = this.drag;
     if (!d || !this.scene) {
       return;
     }
     if (!floorPoint || overPanel) {
+      this.showGuides([]);
       this.scene.setGhost(null);
       if (this.store.getState().feedback?.label !== 'Release to cancel') {
         this.store.set({
@@ -241,7 +329,11 @@ export class BuilderInteraction {
       d.check = { validity: 'invalid', conflicts: [], reason: 'cancel' };
       return;
     }
-    const position = snapPosition({ x: floorPoint.x + d.offset.x, z: floorPoint.z + d.offset.z });
+    const snapped = snapPosition({ x: floorPoint.x + d.offset.x, z: floorPoint.z + d.offset.z });
+    // Line up with nearby items' edges or centres (a few cm at most).
+    const aligned = alignToNeighbours(this.floor, { ...d.candidate, position: snapped });
+    const position = aligned.position;
+    this.showGuides(aligned.guides);
     const moved =
       position.x !== d.candidate.position.x || position.z !== d.candidate.position.z;
     const candidate = moved ? { ...d.candidate, position } : d.candidate;
@@ -288,8 +380,27 @@ export class BuilderInteraction {
       haptic.tick();
       return true;
     }
-    if (!this.scene || this.readOnly || s.mode !== 'edit' || !s.selectedId) {
+    if (!this.scene || this.readOnly || s.mode !== 'edit' || !s.selectedId || s.measure) {
       return false;
+    }
+    const ids = this.selectionIds();
+    if (ids.length > 1) {
+      const touched = this.scene.pick(x, y);
+      const p = this.scene.floorPoint(x, y);
+      if (!touched || !ids.includes(touched) || !p) {
+        return false;
+      }
+      this.groupDrag = {
+        originals: this.floor.objects.filter(o => ids.includes(o.id)),
+        start: p,
+        delta: { x: 0, z: 0 },
+        error: null,
+      };
+      this.scene.setHidden(ids);
+      this.scene.setGhosts(this.groupDrag.originals, 'valid');
+      this.store.set({ feedback: { validity: 'valid', conflicts: [], label: `Moving ${ids.length} items` } });
+      haptic.tick();
+      return true;
     }
     if (this.scene.pick(x, y) !== s.selectedId) {
       return false;
@@ -314,6 +425,10 @@ export class BuilderInteraction {
   }
 
   moveTo(x: number, y: number) {
+    if (this.groupDrag) {
+      this.updateGroupDrag(this.scene?.floorPoint(x, y) ?? null);
+      return;
+    }
     if (this.openingDrag) {
       this.updateOpeningDrag(this.scene?.floorPoint(x, y) ?? null);
       return;
@@ -323,6 +438,57 @@ export class BuilderInteraction {
       return;
     }
     this.updateDrag(this.scene?.floorPoint(x, y) ?? null, false);
+  }
+
+  private updateGroupDrag(p: Vec2 | null) {
+    const d = this.groupDrag;
+    if (!d || !this.scene || !p) {
+      return;
+    }
+    const delta = snapPosition({ x: p.x - d.start.x, z: p.z - d.start.z });
+    if (delta.x === d.delta.x && delta.z === d.delta.z) {
+      return;
+    }
+    d.delta = delta;
+    const s = this.store.getState();
+    const ids = d.originals.map(o => o.id);
+    const result = moveObjects(s.doc, s.floorId, ids, delta);
+    const error = result.ok ? null : result.error;
+    const candidates = d.originals.map(o => ({
+      ...o,
+      position: { x: o.position.x + delta.x, z: o.position.z + delta.z },
+    }));
+    this.scene.setGhosts(candidates, error ? 'invalid' : 'valid');
+    if (error !== d.error) {
+      d.error = error;
+      this.store.set({
+        feedback: error
+          ? { validity: 'invalid', conflicts: [], label: error }
+          : { validity: 'valid', conflicts: [], label: `Moving ${ids.length} items` },
+      });
+      if (error) {
+        haptic.tick();
+      }
+    }
+  }
+
+  private endGroupDrag(d: GroupDrag, cancelled: boolean) {
+    this.scene?.setGhosts([]);
+    this.scene?.setHidden(null);
+    this.store.set({ feedback: null });
+    if (cancelled || (d.delta.x === 0 && d.delta.z === 0)) {
+      return;
+    }
+    const s = this.store.getState();
+    const result = moveObjects(s.doc, s.floorId, d.originals.map(o => o.id), d.delta);
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(`${result.error} — not moved`, 'error');
+      return;
+    }
+    // The whole group move is one undoable step.
+    this.store.commit(result.doc);
+    haptic.place();
   }
 
   private updateOpeningDrag(p: Vec2 | null) {
@@ -457,6 +623,12 @@ export class BuilderInteraction {
   }
 
   endDrag(cancelled = false) {
+    if (this.groupDrag) {
+      const gd = this.groupDrag;
+      this.groupDrag = null;
+      this.endGroupDrag(gd, cancelled);
+      return;
+    }
     if (this.openingDrag) {
       const od = this.openingDrag;
       this.openingDrag = null;
@@ -476,6 +648,7 @@ export class BuilderInteraction {
     }
     this.scene.setGhost(null);
     this.scene.setHidden(null);
+    this.showGuides([]);
     this.store.set({ feedback: null });
     const s = this.store.getState();
     if (cancelled || d.check.reason === 'cancel') {
@@ -492,16 +665,140 @@ export class BuilderInteraction {
       d.candidate.position.x !== d.object.position.x ||
       d.candidate.position.z !== d.object.position.z
     ) {
-      // The whole drag is one undoable step.
-      this.store.commit(
-        transformObject(s.doc, d.object.id, d.candidate.position, d.candidate.rotation, s.floorId),
-      );
+      // The whole drag is one undoable step. The position is kept as placed:
+      // it is on the grid, or lined up with a neighbour by the guides.
+      const { position } = d.candidate;
+      this.store.commit(updateObject(s.doc, d.object.id, o => ({ ...o, position }), s.floorId));
     }
     haptic.place();
   }
 
   get dragging() {
-    return this.drag !== null || this.openingDrag !== null || this.zoneDrag !== null;
+    return this.drag !== null || this.openingDrag !== null || this.zoneDrag !== null || this.groupDrag !== null;
+  }
+
+  // ----- several items ---------------------------------------------------------
+
+  /** "Select more": the next taps on items add them to the selection. */
+  toggleMultiSelect() {
+    const s = this.store.getState();
+    if (s.selectedId) {
+      this.store.set({ multiSelect: !s.multiSelect });
+      haptic.tick();
+    }
+  }
+
+  selectAllInRoom() {
+    const ids = this.floor.objects.map(o => o.id);
+    const primary = this.store.getState().selectedId;
+    const ordered = primary && ids.includes(primary) ? [primary, ...ids.filter(i => i !== primary)] : ids;
+    if (ordered.length) {
+      this.setSelection(ordered, { multiSelect: true });
+      haptic.tick();
+    }
+  }
+
+  /** Runs an operation on the selection; refusals are explained, success is one undo step. */
+  private onSelection(op: (ids: string[]) => OpResult & { ids?: string[] }, done?: string) {
+    const ids = this.selectionIds();
+    if (!ids.length) {
+      return;
+    }
+    const result = op(ids);
+    if (!result.ok) {
+      haptic.refuse();
+      this.notify(result.error, 'error');
+      return;
+    }
+    const s = this.store.getState();
+    const nextIds = result.ids ?? ids;
+    this.store.commit(result.doc, { selectedId: nextIds[0], extraIds: nextIds.slice(1), multiSelect: s.multiSelect });
+    haptic.tick();
+    if (done) {
+      this.notify(done);
+    }
+  }
+
+  groupSelection() {
+    const s = this.store.getState();
+    this.onSelection(ids => groupObjects(s.doc, s.floorId, ids), 'Grouped — tap any of them to select all');
+  }
+
+  ungroupSelection() {
+    const s = this.store.getState();
+    this.onSelection(ids => ungroupObjects(s.doc, s.floorId, ids), 'Ungrouped');
+  }
+
+  rotateSelection(direction: 1 | -1) {
+    const s = this.store.getState();
+    this.onSelection(ids => rotateObjects(s.doc, s.floorId, ids, direction));
+  }
+
+  mirrorSelection(axis: 'x' | 'z') {
+    const s = this.store.getState();
+    this.onSelection(ids => mirrorObjects(s.doc, s.floorId, ids, axis));
+  }
+
+  arrangeSelection(how: Arrangement) {
+    const s = this.store.getState();
+    this.onSelection(ids => arrangeObjects(s.doc, s.floorId, ids, how));
+  }
+
+  duplicateSelection() {
+    const s = this.store.getState();
+    this.onSelection(ids => duplicateObjects(s.doc, s.floorId, ids), 'Copies placed beside them');
+  }
+
+  /** Deletes every selected item; refused if a selected table has upcoming bookings. */
+  async deleteSelection() {
+    const ids = this.selectionIds();
+    const objects = this.floor.objects.filter(o => ids.includes(o.id));
+    const tables = objects.filter(o => o.table);
+    if (tables.length && this.upcomingFor) {
+      for (const t of tables) {
+        const up = await this.upcomingFor([t.id]).catch(() => null);
+        if (up === null) {
+          this.notify('Could not check bookings — try again', 'error');
+          return;
+        }
+        if (up.count > 0) {
+          haptic.refuse();
+          this.notify(`${nameOf(t)} has upcoming bookings — move them in Reservations first, or leave it out of the selection`, 'error');
+          return;
+        }
+      }
+    }
+    const s = this.store.getState();
+    let next = s.doc;
+    for (const o of objects) {
+      next = deleteObject(next, o.id, s.floorId);
+    }
+    this.store.commit(next, { selectedId: null });
+    this.notify(`${objects.length} items removed — Undo to restore`);
+  }
+
+  /** True when the selection is exactly one whole group. */
+  get selectionIsGroup() {
+    return isWholeGroup(this.floor, this.selectionIds());
+  }
+
+  // ----- measuring ---------------------------------------------------------------
+
+  toggleMeasure() {
+    const s = this.store.getState();
+    this.store.set({
+      measure: s.measure ? null : { a: null, b: null },
+      selectedId: null,
+      openingId: null,
+      zoneId: null,
+    });
+    haptic.tick();
+  }
+
+  clearMeasure() {
+    if (this.store.getState().measure) {
+      this.store.set({ measure: { a: null, b: null } });
+    }
   }
 
   // ----- functional zones --------------------------------------------------------

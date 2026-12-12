@@ -106,6 +106,11 @@ export interface PlacedObject {
    * footprint's width. Absent means the asset's default.
    */
   length?: number;
+  /**
+   * Items sharing a group id are selected, moved, turned and mirrored
+   * together in the editor. Editor-only: booking never reads it.
+   */
+  groupId?: string;
 }
 
 export interface RoomSpec {

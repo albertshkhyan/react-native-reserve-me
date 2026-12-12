@@ -7,6 +7,7 @@ import {
   getFloor,
   LayoutDocument,
   PlacementCheck,
+  Vec2,
 } from '@features/layout-engine';
 
 /**
@@ -27,6 +28,18 @@ export interface BuilderState {
   doc: LayoutDocument;
   floorId: string;
   selectedId: string | null;
+  /**
+   * Further selected items besides `selectedId` (a multi-selection or the
+   * rest of its group). Empty whenever `selectedId` is null.
+   */
+  extraIds: string[];
+  /** "Select more": taps on items add them to or take them out of the selection. */
+  multiSelect: boolean;
+  /**
+   * Measuring tool, on when not null: the tapped floor points. Never saved
+   * with the plan.
+   */
+  measure: { a: Vec2 | null; b: Vec2 | null } | null;
   /** Selected door, window or passage. At most one of selectedId, openingId and zoneId is set. */
   openingId: string | null;
   /** Selected functional zone (kitchen, bar, …). */
@@ -90,6 +103,9 @@ export const createBuilderStore = (
     doc: initial,
     floorId: getFloor(initial).id,
     selectedId: null,
+    extraIds: [],
+    multiSelect: false,
+    measure: null,
     openingId: null,
     zoneId: null,
     mode: 'edit',
@@ -145,6 +161,13 @@ export const createBuilderStore = (
         }
       }
     }
+    // A new primary item starts a new selection unless the patch says otherwise.
+    if (!state.selectedId || ('selectedId' in patch && !('extraIds' in patch))) {
+      state.extraIds = [];
+    }
+    if (!state.selectedId) {
+      state.multiSelect = false;
+    }
     emit();
   };
 
@@ -152,6 +175,15 @@ export const createBuilderStore = (
     selectedId && getFloor(doc, state.floorId).objects.some(o => o.id === selectedId)
       ? selectedId
       : null;
+
+  const keepExtrasValid = (doc: LayoutDocument, ids: string[]) => {
+    if (!ids.length) {
+      return ids;
+    }
+    const floor = getFloor(doc, state.floorId);
+    const kept = ids.filter(id => floor.objects.some(o => o.id === id));
+    return kept.length === ids.length ? ids : kept;
+  };
 
   const keepOpeningValid = (doc: LayoutDocument, id: string | null) =>
     id && findOpening(getFloor(doc, state.floorId), id) ? id : null;
@@ -206,6 +238,7 @@ export const createBuilderStore = (
       selectedId: keepSelectionValid(doc, 'selectedId' in patch ? patch.selectedId ?? null : state.selectedId),
       openingId: keepOpeningValid(doc, 'openingId' in patch ? patch.openingId ?? null : state.openingId),
       zoneId: keepZoneValid(doc, 'zoneId' in patch ? patch.zoneId ?? null : state.zoneId),
+      extraIds: keepExtrasValid(doc, 'extraIds' in patch ? patch.extraIds ?? [] : state.extraIds),
       canUndo: history.canUndo,
       canRedo: history.canRedo,
       save: doc === savedDoc ? 'saved' : 'unsaved',

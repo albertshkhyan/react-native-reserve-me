@@ -35,6 +35,27 @@ describe('builder store', () => {
     expect(store.getState().selectedId).toBeNull();
   });
 
+  it('keeps a multi-selection consistent through selection changes and undo', () => {
+    const store = createBuilderStore(createLayout('r1'), async () => {});
+    const doc = store.getState().doc;
+    const a = makeObject(doc, 'decor.plant', { x: -2, z: 0 });
+    const b = makeObject(doc, 'decor.plant', { x: 2, z: 0 });
+    store.commit(addObject(addObject(doc, a), b), { selectedId: a.id, extraIds: [b.id], multiSelect: true });
+    expect(store.getState()).toMatchObject({ selectedId: a.id, extraIds: [b.id], multiSelect: true });
+    // A new primary item starts a new selection.
+    store.set({ selectedId: b.id });
+    expect(store.getState()).toMatchObject({ selectedId: b.id, extraIds: [], multiSelect: true });
+    // Nothing selected: no extras and no "select more".
+    store.set({ selectedId: a.id, extraIds: [b.id] });
+    store.set({ zoneId: null, selectedId: null });
+    expect(store.getState()).toMatchObject({ selectedId: null, extraIds: [], multiSelect: false });
+    // Undo drops ids of items that no longer exist.
+    const c = makeObject(store.getState().doc, 'decor.plant', { x: 0, z: 3 });
+    store.commit(addObject(store.getState().doc, c), { selectedId: a.id, extraIds: [b.id, c.id] });
+    store.undo();
+    expect(store.getState()).toMatchObject({ selectedId: a.id, extraIds: [b.id] });
+  });
+
   it('autosaves once after edits settle, and reports state', async () => {
     const saved: LayoutDocument[] = [];
     const store = createBuilderStore(createLayout('r1'), async d => {

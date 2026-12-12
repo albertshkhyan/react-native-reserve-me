@@ -41,6 +41,7 @@ import {
   zoneSpec,
   zonesOf,
   objectLength,
+  formatDistance,
 } from '@features/layout-engine';
 import { VALIDITY_COLORS } from '../render/SceneController';
 import { useBuilder } from '../state/builderStore';
@@ -264,7 +265,98 @@ export const Inspector = () => {
             <IconButton icon="copy" label="Duplicate" showLabel onPress={() => interaction.duplicateSelected()} testID="duplicate" />
             <IconButton icon="trash" label="Delete" showLabel onPress={() => interaction.deleteSelected()} testID="delete" />
           </View>
+          <View style={styles.wrapRow}>
+            <SmallChip label="Select more" onPress={() => interaction.toggleMultiSelect()} testID="select-more" />
+            <SmallChip label="Select all in room" onPress={() => interaction.selectAllInRoom()} testID="select-all" />
+          </View>
         </>
+      )}
+    </View>
+  );
+};
+
+/**
+ * Several selected items (a multi-selection or a group). Every action is one
+ * undo step and is refused, with the reason, if any item would not fit.
+ */
+export const MultiInspector = () => {
+  const interaction = useInteraction();
+  const { store } = interaction;
+  const count = useBuilder(store, s => (s.selectedId ? 1 + s.extraIds.length : 0));
+  const multiSelect = useBuilder(store, s => s.multiSelect);
+  // Re-read when the plan changes (grouping) or the selection does.
+  useBuilder(store, s => s.doc);
+  const isGroup = interaction.selectionIsGroup;
+  return (
+    <View testID="multi-inspector">
+      <View style={styles.inspectorHead}>
+        <View style={styles.flex}>
+          <Text style={styles.title} testID="multi-title">
+            {isGroup ? `Group · ${count} items` : `${count} ${count === 1 ? 'item' : 'items'} selected`}
+          </Text>
+          <Text style={styles.sub}>
+            {multiSelect ? 'Tap items to add or remove them' : 'Drag any of them to move all'}
+          </Text>
+        </View>
+        <IconButton icon="check" label="Done" onPress={() => store.set({ selectedId: null })} testID="multi-done" />
+      </View>
+      <View style={styles.wrapRow}>
+        <SmallChip
+          label={multiSelect ? 'Selecting…' : 'Select more'}
+          active={multiSelect}
+          onPress={() => interaction.toggleMultiSelect()}
+          testID="select-more"
+        />
+        <SmallChip label="Select all in room" onPress={() => interaction.selectAllInRoom()} testID="select-all" />
+        {isGroup ? (
+          <SmallChip label="Ungroup" onPress={() => interaction.ungroupSelection()} testID="ungroup" />
+        ) : (
+          count > 1 && <SmallChip label="Group" onPress={() => interaction.groupSelection()} testID="group" />
+        )}
+      </View>
+      {count > 1 && (
+        <>
+          <Text style={[styles.stepperLabel, styles.gap14]}>Line up</Text>
+          <View style={styles.wrapRow}>
+            <SmallChip label="In a row" onPress={() => interaction.arrangeSelection('row')} testID="arrange-row" />
+            <SmallChip label="In a column" onPress={() => interaction.arrangeSelection('column')} testID="arrange-column" />
+            {count > 2 && (
+              <SmallChip label="Space evenly" onPress={() => interaction.arrangeSelection('spread')} testID="arrange-spread" />
+            )}
+          </View>
+        </>
+      )}
+      <View style={styles.actions}>
+        <IconButton icon="rotateLeft" label="Turn all a quarter left" text="Left" showLabel onPress={() => interaction.rotateSelection(1)} testID="multi-rotate-left" />
+        <IconButton icon="mirror" label="Mirror left to right" text="Mirror" showLabel onPress={() => interaction.mirrorSelection('x')} testID="mirror-x" />
+        <IconButton icon="copy" label="Duplicate all" text="Duplicate" showLabel onPress={() => interaction.duplicateSelection()} testID="multi-duplicate" />
+        <IconButton icon="trash" label="Delete all" text="Delete" showLabel onPress={() => interaction.deleteSelection()} testID="multi-delete" />
+      </View>
+    </View>
+  );
+};
+
+/** The measuring tool. Distances are a layout aid, not a survey. */
+export const MeasurePanel = () => {
+  const interaction = useInteraction();
+  const m = useBuilder(interaction.store, s => s.measure);
+  const text = m?.a && m.b ? `Distance ${formatDistance(m.a, m.b)}` : m?.a ? 'Tap the second point' : 'Tap the first point on the floor';
+  return (
+    <View testID="measure-panel">
+      <View style={styles.inspectorHead}>
+        <View style={styles.flex}>
+          <Text style={styles.title}>Measure</Text>
+          <Text style={styles.sub}>Snaps to walls and item centres. A layout aid, not a survey.</Text>
+        </View>
+        <IconButton icon="check" label="Done measuring" onPress={() => interaction.toggleMeasure()} testID="measure-done" />
+      </View>
+      <Text style={[styles.title, styles.gap14]} testID="measure-distance" accessibilityLiveRegion="polite">
+        {text}
+      </Text>
+      {m?.a && (
+        <View style={styles.wrapRow}>
+          <SmallChip label="Clear" onPress={() => interaction.clearMeasure()} testID="measure-clear" />
+        </View>
       )}
     </View>
   );

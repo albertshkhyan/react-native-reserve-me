@@ -13,6 +13,7 @@ import {
   WallOpening,
   WallSide,
   FloorZone,
+  Guide,
   zoneShape,
   zoneSpec,
 } from '@features/layout-engine';
@@ -33,6 +34,11 @@ export const VALIDITY_COLORS: Record<PlacementValidity | 'selected', string> = {
   invalid: '#F04438',
   selected: '#3D8BFF',
 };
+
+/** Alignment guides and the measuring line: a colour no placement state uses. */
+const GUIDE_COLOR = '#FF4FA3';
+/** Reserved label id for the measured distance, sent with the zone labels. */
+export const MEASURE_LABEL_ID = '__measure';
 
 /** Camera presets. Isometric is the classic 45° / 35° game angle, with perspective. */
 export type CameraView = 'free' | 'isometric' | 'top';
@@ -159,9 +165,16 @@ export class SceneController {
   private sun = new THREE.DirectionalLight('#FFF4E0', 2.0);
   private lampGlows: THREE.Mesh[] = [];
   private selectionRing: THREE.Mesh;
-  private ghost: { key: string; group: THREE.Group; ring: THREE.Mesh } | null = null;
+  /** Drag previews, one per moving item. */
+  private ghosts = new Map<string, { key: string; group: THREE.Group; ring: THREE.Mesh }>();
+  /** Rings under the other items of a multi-selection. */
+  private extraRings: THREE.Mesh[] = [];
+  private extraIds: string[] = [];
+  private guideGroup = new THREE.Group();
+  private measureGroup = new THREE.Group();
+  private measure: { a: Vec2 | null; b: Vec2 | null } | null = null;
   private ghostMaterials: Record<PlacementValidity, THREE.Material>;
-  private hiddenId: string | null = null;
+  private hidden = new Set<string>();
   private selectedId: string | null = null;
   private floor: Floor | null = null;
   private look: EnvironmentLook = DAY_LOOK;
@@ -272,7 +285,7 @@ export class SceneController {
     this.selectionRing.rotation.x = -Math.PI / 2;
     this.selectionRing.position.y = 0.012;
     this.selectionRing.visible = false;
-    this.scene.add(this.selectionRing);
+    this.scene.add(this.selectionRing, this.guideGroup, this.measureGroup);
 
     const ghostMat = (c: string) =>
       new THREE.MeshLambertMaterial({
@@ -349,7 +362,7 @@ export class SceneController {
       }
       entry.group.position.set(o.position.x, 0, o.position.z);
       entry.group.rotation.y = o.rotation;
-      entry.group.visible = o.id !== this.hiddenId;
+      entry.group.visible = !this.hidden.has(o.id);
     }
     for (const [id, entry] of this.entries) {
       if (!seen.has(id)) {
@@ -618,71 +631,153 @@ export class SceneController {
     });
   }
 
-  setSelected(id: string | null) {
+  /** `extras`: the rest of a multi-selection, drawn with lighter rings. */
+  setSelected(id: string | null, extras: string[] = []) {
     this.selectedId = id;
+    this.extraIds = id ? extras : [];
     this.syncSelection();
     this.invalidate();
   }
 
   private syncSelection() {
-    const o = this.selectedId && this.floor?.objects.find(x => x.id === this.selectedId);
-    const asset = o ? findAsset(o.assetId) : undefined;
-    if (!o || !asset || this.preview || o.id === this.hiddenId) {
-      this.selectionRing.visible = false;
-      return;
+    const ringFor = (ring: THREE.Mesh, o: PlacedObject | undefined) => {
+      const asset = o ? findAsset(o.assetId) : undefined;
+      if (!o || !asset || this.preview || this.hidden.has(o.id)) {
+        ring.visible = false;
+        return;
+      }
+      ring.visible = true;
+      ring.position.x = o.position.x;
+      ring.position.z = o.position.z;
+      ring.scale.setScalar(coverRadius(asset, o));
+    };
+    const find = (id: string | null) => (id ? this.floor?.objects.find(x => x.id === id) : undefined);
+    ringFor(this.selectionRing, find(this.selectedId));
+    while (this.extraRings.length < this.extraIds.length) {
+      const ring = new THREE.Mesh(
+        this.selectionRing.geometry,
+        new THREE.MeshBasicMaterial({
+          color: VALIDITY_COLORS.selected,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.012;
+      this.scene.add(ring);
+      this.extraRings.push(ring);
     }
-    this.selectionRing.visible = true;
-    this.selectionRing.position.x = o.position.x;
-    this.selectionRing.position.z = o.position.z;
-    this.selectionRing.scale.setScalar(coverRadius(asset, o));
+    this.extraRings.forEach((ring, i) => ringFor(ring, find(this.extraIds[i] ?? null)));
   }
 
-  /** Hides the real object while its ghost is being dragged. */
-  setHidden(id: string | null) {
-    this.hiddenId = id;
+  /** Hides the real objects while their ghosts are being dragged. */
+  setHidden(ids: string | string[] | null) {
+    this.hidden = new Set(ids === null ? [] : Array.isArray(ids) ? ids : [ids]);
     for (const [oid, e] of this.entries) {
-      e.group.visible = oid !== id;
+      e.group.visible = !this.hidden.has(oid);
     }
     this.syncSelection();
     this.invalidate();
   }
 
   setGhost(candidate: PlacedObject | null, validity: PlacementValidity = 'valid') {
-    if (!candidate) {
-      if (this.ghost) {
-        this.scene.remove(this.ghost.group, this.ghost.ring);
-        this.ghost = null;
-        this.invalidate();
+    this.setGhosts(candidate ? [candidate] : [], validity);
+  }
+
+  /** Drag previews for several items moving together (one verdict for all). */
+  setGhosts(candidates: PlacedObject[], validity: PlacementValidity = 'valid') {
+    const keep = new Set(candidates.map(c => c.id));
+    for (const [id, g] of this.ghosts) {
+      if (!keep.has(id)) {
+        this.scene.remove(g.group, g.ring);
+        this.ghosts.delete(id);
       }
-      return;
-    }
-    const asset = findAsset(candidate.assetId);
-    if (!asset) {
-      return;
     }
     const ceiling = this.floor?.room.wallHeight ?? 3;
-    const key = modelKey(candidate, asset, ceiling);
-    if (!this.ghost || this.ghost.key !== key) {
-      if (this.ghost) {
-        this.scene.remove(this.ghost.group, this.ghost.ring);
+    for (const candidate of candidates) {
+      const asset = findAsset(candidate.assetId);
+      if (!asset) {
+        continue;
       }
-      const group = buildModel(candidate, asset, ceiling);
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.9, 1, 64),
-        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false }),
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.014;
-      ring.scale.setScalar(coverRadius(asset, candidate));
-      this.scene.add(group, ring);
-      this.ghost = { key, group, ring };
+      const key = modelKey(candidate, asset, ceiling);
+      let ghost = this.ghosts.get(candidate.id);
+      if (!ghost || ghost.key !== key) {
+        if (ghost) {
+          this.scene.remove(ghost.group, ghost.ring);
+        }
+        const group = buildModel(candidate, asset, ceiling);
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.9, 1, 64),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.014;
+        ring.scale.setScalar(coverRadius(asset, candidate));
+        this.scene.add(group, ring);
+        ghost = { key, group, ring };
+        this.ghosts.set(candidate.id, ghost);
+      }
+      overrideMaterials(ghost.group, this.ghostMaterials[validity]);
+      (ghost.ring.material as THREE.MeshBasicMaterial).color.set(VALIDITY_COLORS[validity]);
+      ghost.group.position.set(candidate.position.x, 0.02, candidate.position.z);
+      ghost.group.rotation.y = candidate.rotation;
+      ghost.ring.position.x = candidate.position.x;
+      ghost.ring.position.z = candidate.position.z;
     }
-    overrideMaterials(this.ghost.group, this.ghostMaterials[validity]);
-    (this.ghost.ring.material as THREE.MeshBasicMaterial).color.set(VALIDITY_COLORS[validity]);
-    this.ghost.group.position.set(candidate.position.x, 0.02, candidate.position.z);
-    this.ghost.group.rotation.y = candidate.rotation;
-    this.ghost.ring.position.x = candidate.position.x;
-    this.ghost.ring.position.z = candidate.position.z;
+    this.invalidate();
+  }
+
+  /** Alignment guides while dragging: thin lines on the floor. */
+  setGuides(guides: Guide[]) {
+    disposeTree(this.guideGroup);
+    this.guideGroup.clear();
+    const material = new THREE.MeshBasicMaterial({ color: GUIDE_COLOR, transparent: true, opacity: 0.9, depthWrite: false });
+    for (const g of guides) {
+      const from = g.from - 0.4;
+      const len = g.to + 0.4 - from;
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(g.axis === 'x' ? 0.03 : len, g.axis === 'x' ? len : 0.03), material);
+      bar.rotation.x = -Math.PI / 2;
+      bar.position.set(g.axis === 'x' ? g.value : from + len / 2, 0.018, g.axis === 'x' ? from + len / 2 : g.value);
+      bar.renderOrder = 2;
+      this.guideGroup.add(bar);
+    }
+    if (!guides.length) {
+      material.dispose();
+    }
+    this.invalidate();
+  }
+
+  /** The measuring tool's points and the line between them. */
+  setMeasure(m: { a: Vec2 | null; b: Vec2 | null } | null) {
+    this.measure = m;
+    disposeTree(this.measureGroup);
+    this.measureGroup.clear();
+    if (m) {
+      const material = new THREE.MeshBasicMaterial({ color: GUIDE_COLOR, depthWrite: false, depthTest: false });
+      for (const p of [m.a, m.b]) {
+        if (p) {
+          const dot = new THREE.Mesh(new THREE.CircleGeometry(0.13, 24), material);
+          dot.rotation.x = -Math.PI / 2;
+          dot.position.set(p.x, 0.03, p.z);
+          dot.renderOrder = 3;
+          this.measureGroup.add(dot);
+        }
+      }
+      if (m.a && m.b) {
+        const dx = m.b.x - m.a.x;
+        const dz = m.b.z - m.a.z;
+        const len = Math.hypot(dx, dz);
+        const line = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.08), material);
+        line.rotation.order = 'YXZ';
+        line.rotation.y = -Math.atan2(dz, dx);
+        line.rotation.x = -Math.PI / 2;
+        line.position.set((m.a.x + m.b.x) / 2, 0.028, (m.a.z + m.b.z) / 2);
+        line.renderOrder = 3;
+        this.measureGroup.add(line);
+      }
+    }
+    this.labelKey = '';
     this.invalidate();
   }
 
@@ -985,6 +1080,17 @@ export class SceneController {
       out.set(z.id, {
         x: Math.round(x),
         y: Math.round(y),
+        visible: v.z > -1 && v.z < 1 && x >= 0 && x <= width && y >= 0 && y <= height,
+      });
+    }
+    const m = this.measure;
+    if (m?.a && m.b) {
+      v.set((m.a.x + m.b.x) / 2, 0, (m.a.z + m.b.z) / 2).project(this.camera);
+      const x = ((v.x + 1) / 2) * width;
+      const y = ((1 - v.y) / 2) * height;
+      out.set(MEASURE_LABEL_ID, {
+        x: Math.round(x),
+        y: Math.round(y) - 22,
         visible: v.z > -1 && v.z < 1 && x >= 0 && x <= width && y >= 0 && y <= height,
       });
     }

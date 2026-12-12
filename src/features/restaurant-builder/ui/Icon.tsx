@@ -21,10 +21,31 @@ export type IconName =
   | 'cube'
   | 'save'
   | 'edit'
-  | 'palette';
+  | 'palette'
+  | 'ruler'
+  | 'mirror'
+  | 'group';
 
 const paths: Record<IconName, (c: string) => React.ReactNode> = {
   back: c => <Path d="M15 5 L8 12 L15 19" stroke={c} />,
+  ruler: c => (
+    <>
+      <Path d="M3 16 L16 3 L21 8 L8 21 Z" stroke={c} />
+      <Path d="M7 12 L9 14 M10 9 L12 11 M13 6 L15 8" stroke={c} />
+    </>
+  ),
+  mirror: c => (
+    <>
+      <Path d="M12 3 V21" stroke={c} strokeDasharray="2 2" />
+      <Path d="M9 7 L4 12 L9 17 Z M15 7 L20 12 L15 17 Z" stroke={c} />
+    </>
+  ),
+  group: c => (
+    <>
+      <Path d="M3 3 H8 M16 3 H21 V8 M21 16 V21 H16 M8 21 H3 V16 M3 8 V3" stroke={c} />
+      <Path d="M7 7 H12 V12 H7 Z M12 12 H17 V17 H12 Z" stroke={c} />
+    </>
+  ),
   undo: c => (
     <>
       <Path d="M9 14 L4 9 L9 4" stroke={c} />

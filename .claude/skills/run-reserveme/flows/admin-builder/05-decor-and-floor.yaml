@@ -10,8 +10,16 @@ appId: org.reactjs.native.example.reserveme
     id: tray-decor.plant
 - tapOn:
     id: inspector-done
-- tapOn:
-    id: tray-tab-lighting
+# The tray re-mounts as the inspector closes; a tab tap can land mid-swap.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: tray-tab-lighting
+      - extendedWaitUntil:
+          visible:
+            id: tray-lighting.floorLamp
+          timeout: 2000
 - tapOn:
     id: tray-lighting.floorLamp
 - tapOn:

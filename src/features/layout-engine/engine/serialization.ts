@@ -111,6 +111,9 @@ const validate = (doc: any): string | null => {
       if (!isNum(o.position?.x) || !isNum(o.position?.z) || !isNum(o.rotation)) {
         return `Bad transform on ${o.id}`;
       }
+      if (o.groupId !== undefined && typeof o.groupId !== 'string') {
+        return `Bad group on ${o.id}`;
+      }
       if (o.length !== undefined && (!isNum(o.length) || o.length <= 0)) {
         return `Bad length on ${o.id}`;
       }

@@ -10,8 +10,8 @@ import {
 } from 'react-native';
 import { GLView, ExpoWebGLRenderingContext } from 'expo-gl';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { getFloor, zoneSpec } from '@features/layout-engine';
-import { SceneController, ZoneLabelPosition } from '../render/SceneController';
+import { formatDistance, getFloor, zoneSpec } from '@features/layout-engine';
+import { MEASURE_LABEL_ID, SceneController, ZoneLabelPosition } from '../render/SceneController';
 import { useBuilder } from '../state/builderStore';
 import { useInteraction } from './interaction';
 
@@ -33,6 +33,20 @@ const ZoneLabels = ({
 }) => {
   const { store } = useInteraction();
   const zones = useBuilder(store, s => getFloor(s.doc, s.floorId).zones);
+  const measured = useBuilder(store, s =>
+    s.mode === 'edit' && s.measure?.a && s.measure.b ? formatDistance(s.measure.a, s.measure.b) : null,
+  );
+  const slotRef = (id: string) => (v: View | null) => {
+    if (v) {
+      refs.current.set(id, v);
+      const p = last.current.get(id);
+      if (p) {
+        place(new Map([[id, p]]));
+      }
+    } else {
+      refs.current.delete(id);
+    }
+  };
   const refs = useRef(new Map<string, View>());
   const last = useRef(new Map<string, ZoneLabelPosition>());
 
@@ -63,17 +77,7 @@ const ZoneLabels = ({
         return (
           <View
             key={z.id}
-            ref={v => {
-              if (v) {
-                refs.current.set(z.id, v);
-                const p = last.current.get(z.id);
-                if (p) {
-                  place(new Map([[z.id, p]]));
-                }
-              } else {
-                refs.current.delete(z.id);
-              }
-            }}
+            ref={slotRef(z.id)}
             pointerEvents="none"
             style={labelStyles.slot}
             testID={`zone-label-${z.kind}`}>
@@ -84,6 +88,13 @@ const ZoneLabels = ({
           </View>
         );
       })}
+      {measured && (
+        <View ref={slotRef(MEASURE_LABEL_ID)} pointerEvents="none" style={labelStyles.slot} testID="measure-label">
+          <View style={[labelStyles.pill, labelStyles.measurePill]}>
+            <Text style={labelStyles.text}>{measured}</Text>
+          </View>
+        </View>
+      )}
     </>
   );
 };
@@ -99,6 +110,7 @@ const labelStyles = StyleSheet.create({
     paddingVertical: 3,
   },
   dot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
+  measurePill: { borderWidth: 1, borderColor: '#FF4FA3' },
   text: { color: '#FFFFFF', fontFamily: 'Roboto-Medium', fontSize: 12 },
 });
 
@@ -192,12 +204,15 @@ const Viewport = ({ onReady }: { onReady?: (scene: SceneController) => void }) =
           scene.setFloor(getFloor(s.doc, s.floorId));
           scene.setEnvironment(s.doc.environment);
         }
-        if (force || s.selectedId !== last.selectedId) {
-          scene.setSelected(s.mode === 'edit' ? s.selectedId : null);
+        if (force || s.selectedId !== last.selectedId || s.extraIds !== last.extraIds) {
+          scene.setSelected(s.mode === 'edit' ? s.selectedId : null, s.extraIds);
         }
         if (force || s.mode !== last.mode) {
           scene.setPreview(s.mode === 'preview');
-          scene.setSelected(s.mode === 'edit' ? s.selectedId : null);
+          scene.setSelected(s.mode === 'edit' ? s.selectedId : null, s.extraIds);
+        }
+        if (force || s.measure !== last.measure || s.mode !== last.mode) {
+          scene.setMeasure(s.mode === 'edit' ? s.measure : null);
         }
         if (force || s.openingId !== last.openingId || s.mode !== last.mode) {
           scene.setSelectedOpening(s.mode === 'edit' ? s.openingId : null);

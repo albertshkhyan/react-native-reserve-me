@@ -27,6 +27,8 @@ import {
   Inspector,
   NoticeToast,
   OpeningInspector,
+  MultiInspector,
+  MeasurePanel,
   PreviewCard,
   ZoneInspector,
   RoomPanel,
@@ -215,6 +217,8 @@ const Builder = ({ restaurant: initialRestaurant, store, missing, restored, sett
 
   const mode = useBuilder(store, s => s.mode);
   const hasSelection = useBuilder(store, s => s.selectedId !== null);
+  const hasMulti = useBuilder(store, s => s.selectedId !== null && (s.extraIds.length > 0 || s.multiSelect));
+  const measuring = useBuilder(store, s => s.measure !== null);
   const hasOpening = useBuilder(store, s => s.openingId !== null);
   const hasZone = useBuilder(store, s => s.zoneId !== null);
   const panel = useBuilder(store, s => s.panel);
@@ -306,7 +310,11 @@ const Builder = ({ restaurant: initialRestaurant, store, missing, restored, sett
             <IconButton icon="save" label="Save now" onPress={() => store.saveNow()} testID="save-now" />
           </View>
           {!preview && <FloorTabs />}
-          <CameraViews onChange={v => interaction.scene?.setView(v)} />
+          <CameraViews
+            onChange={v => interaction.scene?.setView(v)}
+            measuring={measuring}
+            onMeasure={!preview && !live ? () => interaction.toggleMeasure() : undefined}
+          />
           <View style={styles.feedback} pointerEvents="none">
             <FeedbackPill />
             <NoticeToast notice={notice} />
@@ -332,6 +340,10 @@ const Builder = ({ restaurant: initialRestaurant, store, missing, restored, sett
             </>
           ) : live ? (
             <LivePanel restaurant={restaurant} user={user} />
+          ) : measuring ? (
+            <MeasurePanel />
+          ) : hasMulti ? (
+            <MultiInspector />
           ) : hasSelection ? (
             <Inspector />
           ) : hasOpening ? (
@@ -391,8 +403,29 @@ const CAMERA_VIEWS: { view: CameraView; label: string; hint: string }[] = [
 ];
 
 /** Camera presets. A gesture takes over at any time. */
-const CameraViews = ({ onChange }: { onChange: (v: CameraView) => void }) => (
+const CameraViews = ({
+  onChange,
+  onMeasure,
+  measuring,
+}: {
+  onChange: (v: CameraView) => void;
+  /** Design view only: the measuring tool's switch. */
+  onMeasure?: () => void;
+  measuring?: boolean;
+}) => (
   <View style={styles.cameraViews} accessibilityLabel="Camera" pointerEvents="box-none">
+    {onMeasure && (
+      <Pressable
+        onPress={onMeasure}
+        accessibilityRole="button"
+        accessibilityLabel={measuring ? 'Stop measuring' : 'Measure a distance'}
+        accessibilityState={{ selected: !!measuring }}
+        testID="measure-tool"
+        hitSlop={4}
+        style={[styles.cameraButton, styles.measureButton, measuring && styles.measureOn]}>
+        <Text style={[styles.cameraText, measuring && styles.measureOnText]}>Measure</Text>
+      </Pressable>
+    )}
     {CAMERA_VIEWS.map(c => (
       <Pressable
         key={c.view}
@@ -543,6 +576,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cameraText: { color: UI.text, fontFamily: UI.medium, fontSize: 12 },
+  measureButton: { width: 72, marginRight: 6 },
+  measureOn: { backgroundColor: UI.accent },
+  measureOnText: { color: '#1D1D1F' },
   views: { flexDirection: 'row', backgroundColor: UI.raised, borderRadius: 20, padding: 3 },
   view: { height: 34, paddingHorizontal: 12, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   viewActive: { backgroundColor: UI.accent },
