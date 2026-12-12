@@ -113,7 +113,7 @@ export const Chip = ({
 );
 
 export const Stat = ({ label, value, testID }: { label: string; value: string | number; testID?: string }) => (
-  <View style={k.stat} testID={testID}>
+  <View style={k.stat} testID={testID} accessible accessibilityLabel={`${value} ${label}`}>
     <Text style={k.statValue}>{value}</Text>
     <Text style={k.statLabel}>{label}</Text>
   </View>

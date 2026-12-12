@@ -34,6 +34,10 @@ const IntroScreen = () => {
   const user = useSessionUser();
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(0);
+  // The step the owner has asked for. Moves on every tap at once, so quick taps
+  // during the fade are not lost; the fade then shows the latest one.
+  const target = useRef(0);
+  const finishing = useRef(false);
   const fade = useRef(new Animated.Value(1)).current;
   const reduce = useRef(false);
 
@@ -42,6 +46,10 @@ const IntroScreen = () => {
   }, []);
 
   const finish = async (create: boolean) => {
+    if (finishing.current) {
+      return;
+    }
+    finishing.current = true;
     if (user) {
       await AsyncStorage.setItem(introSeenKey(user.id), '1');
     }
@@ -52,13 +60,18 @@ const IntroScreen = () => {
     }
   };
 
-  const go = (next: number) => {
+  const next = () => {
+    if (target.current >= STEPS.length - 1) {
+      finish(true);
+      return;
+    }
+    target.current += 1;
     if (reduce.current) {
-      setStep(next);
+      setStep(target.current);
       return;
     }
     Animated.timing(fade, { toValue: 0, duration: 120, useNativeDriver: true }).start(() => {
-      setStep(next);
+      setStep(target.current);
       Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }).start();
     });
   };
@@ -83,7 +96,7 @@ const IntroScreen = () => {
         <Text style={styles.text}>{s.body}</Text>
       </Animated.View>
       <Pressable
-        onPress={() => (last ? finish(true) : go(step + 1))}
+        onPress={next}
         style={styles.next}
         accessibilityRole="button"
         testID="intro-next">
