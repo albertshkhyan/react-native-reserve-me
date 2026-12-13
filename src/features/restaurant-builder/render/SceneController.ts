@@ -18,6 +18,7 @@ import {
   zoneSpec,
 } from '@features/layout-engine';
 import { buildModel, coverRadius, modelKey, overrideMaterials, setShadeGlow } from './models';
+import { loadModelLibrary } from './modelLibrary';
 import { BuiltWall, buildWalls, DoorLeaf } from './walls';
 
 /**
@@ -302,6 +303,13 @@ export class SceneController {
 
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
+    // GLB furniture loads in the background; procedural shapes show until
+    // then. The model key includes the library generation, so this rebuilds.
+    loadModelLibrary().then(() => {
+      if (!this.disposed && this.floor) {
+        this.setFloor(this.floor);
+      }
+    });
   }
 
   // ----- lifecycle -------------------------------------------------------

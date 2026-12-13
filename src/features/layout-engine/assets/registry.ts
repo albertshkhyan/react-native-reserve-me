@@ -26,6 +26,19 @@ export type ProceduralModel =
   | 'roundColumn'
   | 'partition';
 
+/**
+ * Prepared GLB models bundled with the app (assets/models). The renderer
+ * draws an asset with its GLB once the file has loaded and falls back to the
+ * procedural `model` until then, or when loading fails.
+ */
+export type GlbModelId =
+  | 'kenney/table'
+  | 'kenney/chairCushion'
+  | 'kenney/loungeSofa'
+  | 'kenney/pottedPlant'
+  | 'kenney/rugRectangle'
+  | 'kenney/lampRoundFloor';
+
 export interface ChairRule {
   layout: 'round' | 'rect';
   min: number;
@@ -45,6 +58,8 @@ export interface AssetDefinition {
   materials: MaterialId[];
   defaultMaterial: MaterialId;
   model: ProceduralModel;
+  /** GLB drawn instead of `model` once loaded, fitted to footprint and height. */
+  glb?: GlbModelId;
   chairs?: ChairRule;
   /** Rugs lie under furniture and never collide. */
   collides: boolean;
@@ -77,6 +92,17 @@ const ORIGINAL = {
   source: 'Procedural geometry written for ReserveMe',
   license: 'Project-owned (original)',
 };
+
+/** Kenney Furniture Kit 2.0, CC0. Recorded per asset; see assets/models/kenney. */
+const KENNEY = {
+  version: 2,
+  source: 'Kenney Furniture Kit 2.0 (https://kenney.nl/assets/furniture-kit), scaled to metres',
+  license: 'CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)',
+  attribution: 'Kenney (www.kenney.nl)',
+};
+
+/** The chair drawn around tables (chairs are part of a table, not an asset). */
+export const CHAIR_MODEL = { glb: 'kenney/chairCushion' as GlbModelId, ...KENNEY, triangles: 198 };
 
 const TABLE_FINISHES: MaterialId[] = ['lightOak', 'darkWalnut', 'bamboo', 'marble', 'stone', 'glass', 'blackSteel'];
 
@@ -124,10 +150,11 @@ const definitions: AssetDefinition[] = [
     materials: TABLE_FINISHES,
     defaultMaterial: 'lightOak',
     model: 'squareTable',
+    glb: 'kenney/table',
     chairs: { layout: 'rect', min: 1, max: 4, default: 4 },
     collides: true,
-    ...ORIGINAL,
-    triangles: 140,
+    ...KENNEY,
+    triangles: 120,
   },
   {
     id: 'table.rect',
@@ -139,10 +166,11 @@ const definitions: AssetDefinition[] = [
     materials: TABLE_FINISHES,
     defaultMaterial: 'darkWalnut',
     model: 'rectTable',
+    glb: 'kenney/table',
     chairs: { layout: 'rect', min: 2, max: 8, default: 6 },
     collides: true,
-    ...ORIGINAL,
-    triangles: 140,
+    ...KENNEY,
+    triangles: 120,
   },
   {
     id: 'seating.sofa',
@@ -154,9 +182,10 @@ const definitions: AssetDefinition[] = [
     materials: ['linen', 'velvet', 'leather', 'terracotta'],
     defaultMaterial: 'linen',
     model: 'sofa',
+    glb: 'kenney/loungeSofa',
     collides: true,
-    ...ORIGINAL,
-    triangles: 120,
+    ...KENNEY,
+    triangles: 128,
   },
   {
     id: 'decor.plant',
@@ -168,9 +197,10 @@ const definitions: AssetDefinition[] = [
     materials: ['terracotta', 'ceramic', 'concrete', 'brass', 'blackSteel'],
     defaultMaterial: 'terracotta',
     model: 'plant',
+    glb: 'kenney/pottedPlant',
     collides: true,
-    ...ORIGINAL,
-    triangles: 420,
+    ...KENNEY,
+    triangles: 60,
   },
   {
     id: 'decor.rug',
@@ -182,9 +212,10 @@ const definitions: AssetDefinition[] = [
     materials: ['terracotta', 'linen', 'velvet', 'navy'],
     defaultMaterial: 'terracotta',
     model: 'rug',
+    glb: 'kenney/rugRectangle',
     collides: false,
-    ...ORIGINAL,
-    triangles: 2,
+    ...KENNEY,
+    triangles: 28,
   },
   {
     id: 'lighting.floorLamp',
@@ -196,10 +227,11 @@ const definitions: AssetDefinition[] = [
     materials: ['brushedMetal', 'brass', 'blackSteel', 'darkWalnut', 'neon'],
     defaultMaterial: 'brushedMetal',
     model: 'floorLamp',
+    glb: 'kenney/lampRoundFloor',
     collides: true,
     light: { color: '#FFC978', intensity: 2.2 },
-    ...ORIGINAL,
-    triangles: 180,
+    ...KENNEY,
+    triangles: 76,
   },
   {
     id: 'structure.column.square',
