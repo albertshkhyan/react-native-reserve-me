@@ -1,0 +1,73 @@
+appId: org.reactjs.native.example.reserveme
+---
+# Doors and windows from the Room panel: add a door (it lands on the wall the
+# camera faces), widen it, flip its hinge, make it the guest entrance, move it
+# to another wall; add a window. Then undo everything back to the saved plan.
+- tapOn:
+    id: panel-room
+# The section sits below the panel's fold: swipe inside the panel, not the 3D view.
+- swipe:
+    start: "50%,92%"
+    end: "50%,60%"
+- extendedWaitUntil:
+    visible:
+      id: add-door
+    timeout: 5000
+- tapOn:
+    id: add-door
+- extendedWaitUntil:
+    visible:
+      id: opening-inspector
+    timeout: 5000
+- assertVisible:
+    id: opening-title
+    text: "Door · back wall"
+- tapOn:
+    id: opening-width-plus
+- assertVisible:
+    id: opening-width
+    text: "Width 1.0 m"
+- tapOn:
+    id: opening-hinge-right
+- assertVisible:
+    id: opening-hinge-right
+    selected: true
+- tapOn:
+    id: opening-entrance
+- assertVisible:
+    id: opening-title
+    text: "Entrance · back wall"
+- waitForAnimationToEnd
+- takeScreenshot: f16-door-open
+- tapOn:
+    id: opening-wall-east
+- assertVisible:
+    id: opening-title
+    text: "Entrance · right wall"
+- tapOn:
+    id: opening-done
+- swipe:
+    start: "50%,92%"
+    end: "50%,60%"
+- extendedWaitUntil:
+    visible:
+      id: add-window
+    timeout: 5000
+- tapOn:
+    id: add-window
+- assertVisible:
+    id: opening-title
+    text: "Window · back wall"
+- tapOn:
+    id: opening-done
+# Six changes, six undos: the plan is back to what was saved.
+- repeat:
+    times: 6
+    commands:
+      - tapOn:
+          id: undo
+- assertNotVisible:
+    id: opening-inspector
+- assertVisible:
+    id: layout-stats
+    text: "3 tables · 16 seats"

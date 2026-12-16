@@ -1,0 +1,62 @@
+appId: org.reactjs.native.example.reserveme
+---
+# Functional zones from the Room panel: add a kitchen near the middle of the
+# view (it avoids the bookable tables), shrink it, add a bar and delete it.
+# Then undo everything back to the saved plan.
+- tapOn:
+    id: panel-room
+# The Areas row sits below the panel's fold: swipe inside the panel.
+- swipe:
+    start: "50%,92%"
+    end: "50%,55%"
+- extendedWaitUntil:
+    visible:
+      id: add-zone-kitchen
+    timeout: 5000
+- tapOn:
+    id: add-zone-kitchen
+- extendedWaitUntil:
+    visible:
+      id: zone-inspector
+    timeout: 5000
+- assertVisible:
+    id: zone-title
+    text: "Kitchen"
+- assertVisible:
+    id: zone-note
+    text: "Staff only.*"
+# Shrinking can't run into a table; growing might, and would rightly be refused.
+- tapOn:
+    id: zone-depth-minus
+- assertVisible:
+    id: zone-depth
+    text: "Depth 2.5 m"
+- waitForAnimationToEnd
+- takeScreenshot: f17-kitchen
+- tapOn:
+    id: zone-done
+- swipe:
+    start: "50%,92%"
+    end: "50%,55%"
+- extendedWaitUntil:
+    visible:
+      id: add-zone-bar
+    timeout: 5000
+- tapOn:
+    id: add-zone-bar
+- assertVisible:
+    id: zone-title
+    text: "Bar"
+- tapOn:
+    id: zone-delete
+- assertNotVisible:
+    id: zone-inspector
+# Four changes, four undos.
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: undo
+- assertVisible:
+    id: layout-stats
+    text: "3 tables · 16 seats"

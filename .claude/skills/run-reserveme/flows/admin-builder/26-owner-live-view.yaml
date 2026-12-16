@@ -1,0 +1,40 @@
+appId: org.reactjs.native.example.reserveme
+---
+# The owner opens the builder's Live view: the day's two bookings show as a
+# heatmap on Table 3, in the capacity strip and in the table list. Then the
+# Design view's layout hints, labelled as hints rather than a compliance check.
+- runFlow: reopen-builder.yaml
+- tapOn:
+    id: view-live
+- extendedWaitUntil:
+    visible:
+      id: live-title
+      text: "Today.*"
+    timeout: 5000
+# The bookings are tonight or tomorrow (see flow 25).
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible: "Table 3, 2 bookings.*"
+    commands:
+      - tapOn:
+          id: live-next-day
+      - extendedWaitUntil:
+          visible:
+            id: live-title
+            text: "Tomorrow.*"
+          timeout: 5000
+- assertVisible:
+    id: capacity-caption
+    text: "Busiest at 19:00: 2 of .* bookable seats booked"
+- assertVisible: "Table 3, 2 bookings.*"
+- tapOn: "Table 3, 2 bookings.*"
+- takeScreenshot: f1-live-tomorrow
+- tapOn:
+    id: view-design
+- tapOn:
+    id: panel-room
+- assertVisible:
+    id: layout-hints
+- assertVisible: "Layout hints only. Not a building-code, fire-safety or accessibility check."
+- takeScreenshot: f2-layout-hints

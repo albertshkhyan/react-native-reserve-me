@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSessionUser } from '@features/session';
 import { NewRestaurantInput, restaurantRepository } from '@features/restaurants';
+import { ROOM_LIMITS, validateRoomSize } from '@features/layout-engine';
+import { sameEveryDay } from '@features/booking';
 import { useAdmin } from '../AdminContext';
 import { AdminRoute } from '../navigation/routes';
 import { Button, C, Card, Chip, Screen, SectionTitle } from '../components/kit';
@@ -63,8 +65,9 @@ const CreateRestaurantScreen = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const roomError = validateRoomSize(width, length);
   const create = async () => {
-    if (!user) {
+    if (!user || roomError) {
       return;
     }
     setBusy(true);
@@ -73,7 +76,8 @@ const CreateRestaurantScreen = () => {
       const r = await restaurantRepository.create(user, {
         name,
         cuisine,
-        hours: { open: hours.open, close: hours.close },
+        // Same hours every day to start; per-day hours and closed days live in Settings.
+        weeklyHours: sameEveryDay(hours.open, hours.close),
         room: { width, length },
         template,
       });
@@ -116,19 +120,34 @@ const CreateRestaurantScreen = () => {
       </View>
       <SectionTitle>Room size</SectionTitle>
       <Card style={s.row}>
-        <SizeStepper label="Width" value={width} min={6} max={30} onChange={setWidth} testID="room-width" />
-        <SizeStepper label="Length" value={length} min={6} max={40} onChange={setLength} testID="room-length" />
+        <SizeStepper
+          label="Width"
+          value={width}
+          min={ROOM_LIMITS.width.min}
+          max={ROOM_LIMITS.width.max}
+          onChange={setWidth}
+          testID="room-width"
+        />
+        <SizeStepper
+          label="Length"
+          value={length}
+          min={ROOM_LIMITS.length.min}
+          max={ROOM_LIMITS.length.max}
+          onChange={setLength}
+          testID="room-length"
+        />
       </Card>
       <SectionTitle>Start from</SectionTitle>
       <View style={s.templates}>
         <Chip label="Empty room" selected={template === 'empty'} onPress={() => setTemplate('empty')} testID="template-empty" />
         <Chip label="Starter layout · 6 tables" selected={template === 'starter'} onPress={() => setTemplate('starter')} testID="template-starter" />
       </View>
-      {error && <Text style={s.error}>{error}</Text>}
+      <Text style={s.hint}>You can change hours per day, add closed days and publish from Settings. New restaurants start as drafts.</Text>
+      {(error || roomError) && <Text style={s.error}>{error ?? roomError}</Text>}
       <Button
         label={busy ? 'Creating…' : 'Create and open floor plan'}
         onPress={create}
-        disabled={busy || !name.trim()}
+        disabled={busy || !name.trim() || !!roomError}
         testID="create-submit"
       />
     </Screen>
@@ -149,4 +168,5 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row' },
   templates: { flexDirection: 'row', gap: 8, marginBottom: 20 },
   error: { color: C.bad, marginBottom: 10 },
+  hint: { fontFamily: C.font, color: C.dim, fontSize: 12, marginBottom: 14 },
 });

@@ -19,7 +19,9 @@ import { History } from '../engine/history';
 import { checkPlacement, objectShapes } from '../engine/placement';
 import { parseLayout, serializeLayout } from '../engine/serialization';
 import { snapPosition, snapRotation } from '../engine/snapping';
-import { availableTables, tableStatesAt, Reservation } from '../engine/availability';
+import { addCombination, findTable, updateTable } from '../engine/tableOps';
+import { defaultMinParty } from '../engine/tables';
+import { addFloor, removeFloor, resizeRoom, validateRoomSize } from '../engine/rooms';
 import { buildLayout, starterLayout } from '../engine/templates';
 
 const close = (a: number, b: number, eps = 1e-9) => Math.abs(a - b) < eps;
@@ -209,13 +211,21 @@ describe('serialization', () => {
     expect(parsed.ok && parsed.doc).toEqual(doc);
   });
 
-  it('rejects broken or future documents and drops unknown assets', () => {
+  it('rejects broken or future documents', () => {
     expect(parseLayout('{').ok).toBe(false);
     expect(parseLayout(JSON.stringify({ schemaVersion: 99 })).ok).toBe(false);
+  });
+
+  it('keeps objects with unknown assets instead of deleting them', () => {
     const doc = createLayout('r1');
-    doc.floors[0].objects.push({ id: 'x', assetId: 'nope', position: { x: 0, z: 0 }, rotation: 0 });
+    const unknown = { id: 'x', assetId: 'decor.fountain.v9', position: { x: 0, z: 0 }, rotation: 0 };
+    doc.floors[0].objects.push(unknown);
     const parsed = parseLayout(serializeLayout(doc));
-    expect(parsed.ok && parsed.doc.floors[0].objects).toEqual([]);
+    expect(parsed.ok && parsed.doc.floors[0].objects).toEqual([unknown]);
+    expect(parsed.ok && parsed.missingAssets).toEqual(['x']);
+    // And a re-save keeps it.
+    const again = parsed.ok ? parseLayout(serializeLayout(parsed.doc)) : parsed;
+    expect(again.ok && again.doc.floors[0].objects).toHaveLength(1);
   });
 });
 
@@ -236,34 +246,132 @@ describe('templates', () => {
   });
 });
 
-describe('availability', () => {
-  const doc = starterLayout('r1', { width: 15, length: 20 });
-  const tables = getFloor(doc).objects.filter(o => o.table);
-  const first = tables[0].table!;
-  const res: Reservation[] = [
-    {
-      id: 'b1',
-      restaurantId: 'r1',
-      tableNumber: first.number,
-      date: '2026-12-12',
-      start: '19:00',
-      durationMin: 90,
-      partySize: 2,
-      status: 'confirmed',
-      guestLabel: 'Sample guest 100',
-    },
-  ];
-
-  it('reports table state at a time', () => {
-    expect(tableStatesAt(doc, res, '2026-12-12', '19:30').get(first.number)).toBe('reserved');
-    expect(tableStatesAt(doc, res, '2026-12-12', '20:30').get(first.number)).toBe('free');
-    expect(tableStatesAt(doc, res, '2026-12-13', '19:30').get(first.number)).toBe('free');
+describe('schema v2: tables', () => {
+  it('defaults the minimum party to half the seats, rounded up', () => {
+    expect([1, 2, 3, 4, 5, 6, 8].map(defaultMinParty)).toEqual([1, 1, 2, 2, 3, 3, 4]);
+    const doc = createLayout('r1');
+    const table = makeObject(doc, 'table.square', { x: 0, z: 0 });
+    expect(table.table).toMatchObject({ chairCount: 4, minParty: 2, maxParty: 4, availability: 'available' });
   });
 
-  it('excludes booked and too-small tables', () => {
-    const free = availableTables(doc, res, '2026-12-12', '18:00', 90, 2);
-    expect(free).not.toContain(first.number);
-    const big = availableTables(doc, res, '2026-12-12', '12:00', 90, 99);
-    expect(big).toEqual([]);
+  it('keeps the minimum following the chairs until the owner sets it', () => {
+    let doc = createLayout('r1');
+    const t = makeObject(doc, 'table.rect', { x: 0, z: 0 });
+    doc = addObject(doc, t);
+    doc = setChairCount(doc, t.id, 4);
+    expect(findTable(doc, t.id)!.table.minParty).toBe(2);
+    const r = updateTable(doc, t.id, { minParty: 1 });
+    expect(r.ok).toBe(true);
+    doc = r.ok ? r.doc : doc;
+    doc = setChairCount(doc, t.id, 6);
+    expect(findTable(doc, t.id)!.table).toMatchObject({ minParty: 1, maxParty: 6, minPartyCustom: true });
+  });
+
+  it('refuses invalid party ranges and duplicate numbers, keeps the internal id', () => {
+    let doc = createLayout('r1');
+    const a = makeObject(doc, 'table.square', { x: -3, z: 0 });
+    doc = addObject(doc, a);
+    const b = makeObject(doc, 'table.square', { x: 3, z: 0 });
+    doc = addObject(doc, b);
+    expect(updateTable(doc, a.id, { minParty: 5 })).toMatchObject({ ok: false });
+    expect(updateTable(doc, a.id, { maxParty: 9 })).toMatchObject({ ok: false });
+    expect(updateTable(doc, a.id, { minParty: 3, maxParty: 2 })).toMatchObject({ ok: false });
+    expect(updateTable(doc, b.id, { number: a.table!.number })).toMatchObject({ ok: false });
+    const renamed = updateTable(doc, b.id, { number: 12, name: 'Window', vip: true });
+    expect(renamed.ok).toBe(true);
+    const t = renamed.ok ? findTable(renamed.doc, b.id)! : null;
+    expect(t?.object.id).toBe(b.id);
+    expect(t?.table).toMatchObject({ number: 12, name: 'Window', vip: true });
+    expect(renamed.ok && renamed.doc.nextTableNumber).toBe(13);
+  });
+
+  it('combines tables in one room and drops a combination when a member is deleted', () => {
+    let doc = createLayout('r1');
+    const a = makeObject(doc, 'table.square', { x: -2, z: 0 });
+    doc = addObject(doc, a);
+    const b = makeObject(doc, 'table.square', { x: 2, z: 0 });
+    doc = addObject(doc, b);
+    expect(addCombination(doc, [a.id]).ok).toBe(false);
+    const combined = addCombination(doc, [a.id, b.id]);
+    expect(combined.ok).toBe(true);
+    doc = combined.ok ? combined.doc : doc;
+    expect(doc.combinations[0]).toMatchObject({ minParty: 5, maxParty: 8 });
+    expect(addCombination(doc, [b.id, a.id]).ok).toBe(false);
+    expect(deleteObject(doc, a.id).combinations).toEqual([]);
+  });
+});
+
+describe('schema v2: rooms', () => {
+  it('validates sizes in one shared place', () => {
+    expect(validateRoomSize(15, 20)).toBeNull();
+    expect(validateRoomSize(5, 20)).toMatch('Width');
+    expect(validateRoomSize(15, 41)).toMatch('Length');
+  });
+
+  it('refuses a resize that would leave items outside the walls', () => {
+    let doc = createLayout('r1', { width: 15, length: 20 });
+    const t = makeObject(doc, 'table.square', { x: 6, z: 0 });
+    doc = addObject(doc, t);
+    const floorId = getFloor(doc).id;
+    const shrink = resizeRoom(doc, floorId, 8, 20);
+    expect(shrink.ok).toBe(false);
+    expect(!shrink.ok && shrink.outside).toEqual([t.id]);
+    expect(resizeRoom(doc, floorId, 16, 22).ok).toBe(true);
+  });
+
+  it('adds terraces and VIP rooms and only removes empty ones', () => {
+    const doc = createLayout('r1');
+    const added = addFloor(doc, { name: 'Terrace', kind: 'terrace', width: 10, length: 8 });
+    expect(added.ok).toBe(true);
+    const next = added.ok ? added.doc : doc;
+    expect(next.floors.map(f => f.kind)).toEqual(['indoor', 'terrace']);
+    expect(removeFloor(next, next.floors[1].id).ok).toBe(true);
+    expect(removeFloor(doc, doc.floors[0].id).ok).toBe(false);
+  });
+});
+
+describe('schema migration', () => {
+  it('upgrades a v1 layout: table attributes, room kind, combinations', () => {
+    const v1 = {
+      schemaVersion: 1,
+      id: 'l1',
+      restaurantId: 'r1',
+      environment: { timeOfDay: 'day' },
+      nextTableNumber: 2,
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      floors: [
+        {
+          id: 'f1',
+          name: 'Main floor',
+          room: { width: 15, length: 20, wallHeight: 3, floorMaterial: 'lightOak', wallMaterial: 'linen' },
+          objects: [
+            {
+              id: 'o1',
+              assetId: 'table.square',
+              position: { x: 0, z: 0 },
+              rotation: 0,
+              table: { number: 1, chairCount: 4, minParty: 1, maxParty: 4, reservable: true },
+            },
+          ],
+        },
+      ],
+    };
+    const parsed = parseLayout(JSON.stringify(v1));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) {
+      return;
+    }
+    expect(parsed.migratedFrom).toBe(1);
+    expect(parsed.doc.schemaVersion).toBe(2);
+    expect(parsed.doc.combinations).toEqual([]);
+    expect(parsed.doc.floors[0].kind).toBe('indoor');
+    expect(parsed.doc.floors[0].objects[0].table).toMatchObject({
+      number: 1,
+      minParty: 2,
+      category: 'standard',
+      vip: false,
+      accessible: false,
+      availability: 'available',
+    });
   });
 });

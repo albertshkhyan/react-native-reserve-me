@@ -1,7 +1,6 @@
 import { Dimensions, StyleSheet } from 'react-native';
 import {
   normalizeFont,
-  normalizeHorizontal,
   normalizeVertical,
 } from '@utils/responsiveDesign.utils';
 import theme from '@app/theme';
@@ -16,6 +15,9 @@ export const styles = StyleSheet.create({
   cuisineImage: {
     width: '100%',
     height: 100, // Fixed height for the cuisine image
+  },
+  placeholder: {
+    backgroundColor: theme.palette.common.gray[300],
   },
   infoContainer: {
     padding: normalizeVertical(10),

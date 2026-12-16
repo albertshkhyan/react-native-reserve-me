@@ -1,0 +1,102 @@
+appId: org.reactjs.native.example.reserveme
+---
+# Several items at once: select everything in the room, group it, mirror and
+# turn it, see a line-up refused (it would stack items), ungroup, duplicate.
+# Then measure a distance. Undo everything back to the saved plan.
+- tapOn:
+    id: panel-items
+- tapOn:
+    id: tray-tab-decor
+- tapOn:
+    id: tray-decor.plant
+- extendedWaitUntil:
+    visible:
+      id: select-all
+    timeout: 5000
+- tapOn:
+    id: select-all
+- extendedWaitUntil:
+    visible:
+      id: multi-inspector
+    timeout: 5000
+- assertVisible:
+    id: multi-title
+    text: "[0-9]+ items selected"
+- tapOn:
+    id: group
+- assertVisible:
+    id: multi-title
+    text: "Group · [0-9]+ items"
+- tapOn:
+    id: mirror-x
+- tapOn:
+    id: multi-rotate-left
+- waitForAnimationToEnd
+- takeScreenshot: f19-group-turned
+# Everything on one line would overlap: refused with the reason.
+- tapOn:
+    id: arrange-row
+- extendedWaitUntil:
+    visible:
+      id: builder-notice
+      text: ".*overlaps another item.*"
+    timeout: 3000
+- tapOn:
+    id: ungroup
+- assertVisible:
+    id: multi-title
+    text: "[0-9]+ items selected"
+- tapOn:
+    id: multi-duplicate
+- extendedWaitUntil:
+    visible:
+      id: layout-stats
+      text: "6 tables · 32 seats"
+    timeout: 5000
+- tapOn:
+    id: multi-done
+# Plant, group, mirror, turn, ungroup, duplicate: six undos.
+- repeat:
+    times: 6
+    commands:
+      - tapOn:
+          id: undo
+- assertVisible:
+    id: layout-stats
+    text: "3 tables · 16 seats"
+# Measuring tool: two taps on the floor.
+- tapOn:
+    id: measure-tool
+- extendedWaitUntil:
+    visible:
+      id: measure-panel
+    timeout: 5000
+- assertVisible:
+    id: measure-distance
+    text: "Tap the first point on the floor"
+- tapOn:
+    point: "30%,45%"
+- assertVisible:
+    id: measure-distance
+    text: "Tap the second point"
+- tapOn:
+    point: "70%,45%"
+- assertVisible:
+    id: measure-distance
+    text: "Distance [0-9]+\\.[0-9]{2} m"
+- assertVisible:
+    id: measure-label
+- waitForAnimationToEnd
+- takeScreenshot: f19-measure
+- tapOn:
+    id: measure-clear
+- assertVisible:
+    id: measure-distance
+    text: "Tap the first point on the floor"
+- tapOn:
+    id: measure-done
+- assertNotVisible:
+    id: measure-panel
+- assertVisible:
+    id: layout-stats
+    text: "3 tables · 16 seats"

@@ -11,9 +11,11 @@ export type RootStackParamList = {
   [GuestScreen.REGISTER]: undefined;
 
   [PrivateScreen.HOME]: undefined;
-  [PrivateScreen.SEARCH]: undefined;
+  [PrivateScreen.SEARCH]: { text?: string } | undefined;
   [PrivateScreen.RESERVED]: undefined;
   [PrivateScreen.SAVED]: undefined;
+  [PrivateScreen.RESTAURANT]: { restaurantId: string };
+  [PrivateScreen.BOOKING]: { restaurantId: string; date: string; start: string; partySize: number };
 
   [PrivateTabs]: NavigatorScreenParams<TabParamList>;
 };

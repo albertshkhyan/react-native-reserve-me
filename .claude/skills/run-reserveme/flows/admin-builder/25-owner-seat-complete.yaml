@@ -1,0 +1,50 @@
+appId: org.reactjs.native.example.reserveme
+---
+# The owner sees both online bookings, seats the first guest and completes it.
+- runFlow:
+    when:
+      visible:
+        id: dev-login-toggle
+    commands:
+      - tapOn:
+          id: dev-login-toggle
+      - tapOn:
+          id: dev-login-new-admin@test.com
+      - extendedWaitUntil:
+          visible:
+            id: overview
+          timeout: 10000
+      - waitForAnimationToEnd
+- tapOn:
+    id: tab-adminReservations
+- extendedWaitUntil:
+    visible:
+      id: "day-.*"
+    timeout: 5000
+# The guest took the next free 19:00: tonight when the suite runs before
+# 19:00 (or after midnight), otherwise tomorrow.
+- tapOn: "Today"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible: "19:00, Guest, Table 3.*"
+    commands:
+      - tapOn: "Tomorrow"
+- extendedWaitUntil:
+    visible: "19:00, Guest, Table 3, 2 guests, Confirmed, Online"
+    timeout: 5000
+- assertVisible: "21:00, Second guest, Table 3, 2 guests, Confirmed, Online"
+- takeScreenshot: e1-owner-sees-bookings
+- tapOn: "19:00, Guest, Table 3.*"
+- tapOn:
+    id: action-seated
+- extendedWaitUntil:
+    visible: "19:00, Guest, Table 3, 2 guests, Seated, Online"
+    timeout: 5000
+- takeScreenshot: e2-seated
+- tapOn:
+    id: action-completed
+- extendedWaitUntil:
+    visible: "19:00, Guest, Table 3, 2 guests, Completed, Online"
+    timeout: 5000
+- takeScreenshot: e3-completed

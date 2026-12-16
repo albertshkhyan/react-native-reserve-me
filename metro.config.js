@@ -15,7 +15,8 @@ const config = {
         babelTransformerPath: require.resolve('react-native-svg-transformer'),
     },
     resolver: {
-        assetExts: assetExts.filter((ext) => ext !== 'svg'),
+        // glb: furniture models for the 3D builder (assets/models).
+        assetExts: [...assetExts.filter((ext) => ext !== 'svg'), 'glb'],
         sourceExts: [...sourceExts, 'svg'],
     },
 };

@@ -19,4 +19,6 @@ export enum PrivateScreen {
   SEARCH = 'search',
   RESERVED = 'reserved',
   SAVED = 'saved',
+  RESTAURANT = 'restaurantDetails',
+  BOOKING = 'booking',
 }

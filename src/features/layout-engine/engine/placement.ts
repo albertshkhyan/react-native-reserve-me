@@ -1,7 +1,9 @@
-import { AssetDefinition, findAsset } from '../assets/registry';
+import { AssetDefinition, findAsset, footprintOf } from '../assets/registry';
 import { chairsForTable } from './chairs';
 import { Bounds, Shape, placeFootprint, separation, shapeInsideBounds } from './geometry';
-import { Floor, PlacedObject, PlacementCheck, RoomSpec } from './types';
+import { Floor, FloorZone, PlacedObject, PlacementCheck, RoomSpec } from './types';
+import { zoneShape, zoneSpec } from './areas';
+import { openingClearance, openingLabel } from './walls';
 
 /** Radius of a chair's collision circle, in meters. */
 export const CHAIR_RADIUS = 0.24;
@@ -25,7 +27,7 @@ export const objectShapes = (
   object: PlacedObject,
   asset: AssetDefinition = findAsset(object.assetId)!,
 ): Shape[] => {
-  const shapes = [placeFootprint(asset.footprint, object.position, object.rotation)];
+  const shapes = [placeFootprint(footprintOf(asset, object), object.position, object.rotation)];
   if (asset.chairs && object.table) {
     for (const chair of chairsForTable(object, asset)) {
       shapes.push({ kind: 'circle', center: chair.position, radius: CHAIR_RADIUS });
@@ -45,6 +47,24 @@ const minSeparation = (a: Shape[], b: Shape[]) => {
 };
 
 /**
+ * The staff-only zone (kitchen, restrooms) a bookable table would stand in,
+ * chairs included. Guests can't sit there, so such a placement is refused.
+ */
+export const staffZoneFor = (floor: Floor, object: PlacedObject): FloorZone | undefined => {
+  if (!object.table?.reservable) {
+    return undefined;
+  }
+  const asset = findAsset(object.assetId);
+  if (!asset) {
+    return undefined;
+  }
+  const shapes = objectShapes(object, asset);
+  return (floor.zones ?? []).find(
+    z => zoneSpec(z.kind).staffOnly && shapes.some(s => separation(s, zoneShape(z)) < -1e-6),
+  );
+};
+
+/**
  * Checks where `candidate` would sit on `floor`. Objects with the same id are
  * ignored, so a moving object never collides with its old self.
  */
@@ -61,8 +81,27 @@ export const checkPlacement = (
   if (!shapes.every(s => shapeInsideBounds(s, bounds))) {
     return { validity: 'invalid', reason: 'Outside the room', conflicts: [] };
   }
+  const staffZone = staffZoneFor(floor, candidate);
+  if (staffZone) {
+    return {
+      validity: 'invalid',
+      reason: `Bookable tables can’t go in the ${zoneSpec(staffZone.kind).label.toLowerCase()}`,
+      conflicts: [],
+    };
+  }
   if (!asset.collides) {
     return { validity: 'valid', conflicts: [] };
+  }
+  // A door's swing and approach stay free (a layout aid, not an egress rule).
+  for (const o of floor.openings ?? []) {
+    const zone = openingClearance(floor.room, o);
+    if (zone && shapes.some(s => separation(s, zone) < -1e-6)) {
+      return {
+        validity: 'invalid',
+        reason: `In front of the ${openingLabel(o).toLowerCase()}`,
+        conflicts: [],
+      };
+    }
   }
 
   const collisions: string[] = [];
@@ -78,7 +117,8 @@ export const checkPlacement = (
     const gap = minSeparation(shapes, objectShapes(other, otherAsset));
     if (gap < -1e-6) {
       collisions.push(other.id);
-    } else if (gap < COMFORT_GAP) {
+    } else if (gap < COMFORT_GAP && !asset.structural && !otherAsset.structural) {
+      // Columns and partitions are treated like walls: no crowding hint.
       crowded.push(other.id);
     }
   }

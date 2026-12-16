@@ -1,0 +1,13 @@
+appId: org.reactjs.native.example.reserveme
+---
+- tapOn: "Reserved, tab.*"
+- extendedWaitUntil:
+    visible:
+      id: guest-sign-out
+    timeout: 5000
+- tapOn:
+    id: guest-sign-out
+- extendedWaitUntil:
+    visible:
+      id: dev-login-toggle
+    timeout: 8000

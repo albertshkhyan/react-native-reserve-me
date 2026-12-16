@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import {
   AssetDefinition,
-  MATERIALS,
+  CHAIR_MODEL,
   chairsForTable,
+  Footprint,
+  footprintOf,
+  GlbModelId,
   MaterialId,
+  materialOf,
   PlacedObject,
 } from '@features/layout-engine';
+import { getGlbModel, LoadedModel, modelLibraryGeneration } from './modelLibrary';
 
 /**
  * Procedural meshes for every asset. Geometry and materials are cached and
@@ -41,20 +46,50 @@ export const surface = (id: MaterialId | 'foliage' | 'cushion' | 'shade') => {
         side: THREE.DoubleSide,
       });
     } else {
-      const def = MATERIALS[id];
+      const def = materialOf(id);
       // Lambert keeps shaders small: they compile fast and shade cheaply on
       // phones. Roughness/metalness in MATERIALS are kept for a later PBR pass.
-      m = new THREE.MeshLambertMaterial({ color: def.color });
+      m = new THREE.MeshLambertMaterial({
+        color: def.color,
+        ...(def.opacity !== undefined ? { transparent: true, opacity: def.opacity, depthWrite: false } : {}),
+        ...(def.emissive ? { emissive: new THREE.Color(def.emissive), emissiveIntensity: 0 } : {}),
+      });
+      if (def.emissive) {
+        glowing.add(m as THREE.MeshLambertMaterial);
+      }
     }
     materialCache.set(id, m);
   }
   return m;
 };
 
-/** Lamp shades glow at night; they share one material, so this is one call. */
+/** A darker shade of a finish (rug borders). Shared and cached like `surface`. */
+const darkSurface = (id: MaterialId) => {
+  const key = `${id}:dark`;
+  let m = materialCache.get(key);
+  if (!m) {
+    const base = surface(id) as THREE.MeshLambertMaterial;
+    m = base.clone();
+    (m as THREE.MeshLambertMaterial).color.multiplyScalar(0.78);
+    materialCache.set(key, m);
+  }
+  return m;
+};
+
+/** Self-lit materials (neon), switched on with the lamps. */
+const glowing = new Set<THREE.MeshLambertMaterial>();
+
+/** Lamp shades and neon glow when the lamps are on; shared materials, so a few calls. */
 export const setShadeGlow = (on: boolean) => {
   const m = surface('shade') as THREE.MeshLambertMaterial;
   m.emissiveIntensity = on ? 1.4 : 0;
+  glowing.forEach(g => (g.emissiveIntensity = on ? 1.2 : 0.25));
+};
+
+/** Legs and chair frames: metal under stone, glass or ceramic tops, else the same finish. */
+const frameFor = (id: MaterialId): MaterialId => {
+  const kind = materialOf(id).kind;
+  return kind === 'stone' || kind === 'glass' || kind === 'ceramic' ? 'brushedMetal' : id;
 };
 
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
@@ -81,7 +116,7 @@ const roundTable = (radius: number, m: THREE.Material) => {
   return g;
 };
 
-const rectTable = (w: number, d: number, m: THREE.Material) => {
+const rectTable = (w: number, d: number, m: THREE.Material, legs: THREE.Material) => {
   const g = new THREE.Group();
   g.add(mesh(box(w, 0.04, d), m, 0, TABLE_H - 0.02, 0));
   const lx = w / 2 - 0.07;
@@ -93,7 +128,7 @@ const rectTable = (w: number, d: number, m: THREE.Material) => {
     [lx, -lz],
     [-lx, -lz],
   ]) {
-    g.add(mesh(leg, m, x, (TABLE_H - 0.04) / 2, z));
+    g.add(mesh(leg, legs, x, (TABLE_H - 0.04) / 2, z));
   }
   return g;
 };
@@ -163,38 +198,183 @@ const rug = (w: number, d: number, m: THREE.Material) => {
   return g;
 };
 
-/** Key that changes whenever an object's mesh must be rebuilt. */
-export const modelKey = (o: PlacedObject) =>
-  `${o.assetId}|${o.material ?? ''}|${o.table?.chairCount ?? 0}`;
+/** Plinth and capital of a column, in meters. */
+const COLUMN_BAND = 0.12;
 
-export const buildModel = (o: PlacedObject, asset: AssetDefinition): THREE.Group => {
-  const m = surface(o.material ?? asset.defaultMaterial);
-  const fp = asset.footprint;
-  let g: THREE.Group;
+const column = (w: number, d: number, h: number, m: THREE.Material) => {
+  const g = new THREE.Group();
+  const band = box(w + 0.08, COLUMN_BAND, d + 0.08);
+  g.add(mesh(band, m, 0, COLUMN_BAND / 2, 0));
+  g.add(mesh(box(w, h - 2 * COLUMN_BAND, d), m, 0, h / 2, 0));
+  g.add(mesh(band, m, 0, h - COLUMN_BAND / 2, 0));
+  return g;
+};
+
+const roundColumn = (r: number, h: number, m: THREE.Material) => {
+  const g = new THREE.Group();
+  const band = cyl(r + 0.05, r + 0.05, COLUMN_BAND, 28);
+  g.add(mesh(band, m, 0, COLUMN_BAND / 2, 0));
+  g.add(mesh(cyl(r, r, h - 2 * COLUMN_BAND, 28), m, 0, h / 2, 0));
+  g.add(mesh(band, m, 0, h - COLUMN_BAND / 2, 0));
+  return g;
+};
+
+/**
+ * A straight partition along x. Glass gets a slim steel frame; solid panels
+ * get a capping rail (low) or a dark skirting (full height).
+ */
+const partition = (w: number, d: number, h: number, finish: MaterialId, full: boolean) => {
+  const g = new THREE.Group();
+  const m = surface(finish);
+  if (materialOf(finish).kind === 'glass') {
+    const frame = surface('blackSteel');
+    const rail = box(w, 0.04, d + 0.02);
+    const post = box(0.04, h, d + 0.02);
+    g.add(mesh(box(w - 0.08, h - 0.08, d * 0.4), m, 0, h / 2, 0));
+    g.add(mesh(rail, frame, 0, 0.02, 0), mesh(rail, frame, 0, h - 0.02, 0));
+    g.add(mesh(post, frame, -w / 2 + 0.02, h / 2, 0), mesh(post, frame, w / 2 - 0.02, h / 2, 0));
+    return g;
+  }
+  g.add(mesh(box(w, h, d), m, 0, h / 2, 0));
+  if (full) {
+    g.add(mesh(box(w + 0.01, 0.08, d + 0.02), surface('charcoal'), 0, 0.04, 0));
+  } else {
+    g.add(mesh(box(w + 0.02, 0.035, d + 0.04), surface(frameFor(finish)), 0, h + 0.0175, 0));
+  }
+  return g;
+};
+
+// ----- GLB models -------------------------------------------------------
+
+/**
+ * What each named part of a GLB is drawn with. 'finish' is the object's
+ * chosen finish, 'frame' the chair frame that goes with it, 'finishDark' a
+ * darker shade of the finish; anything else is a fixed surface. Parts not
+ * listed take the finish.
+ */
+type PartRole = 'finish' | 'finishDark' | 'frame' | 'cushion' | 'foliage' | 'shade' | MaterialId;
+
+export const PART_ROLES: Record<GlbModelId, Record<string, PartRole>> = {
+  'kenney/table': { wood: 'finish' },
+  'kenney/chairCushion': { wood: 'frame', carpet: 'cushion' },
+  'kenney/loungeSofa': { carpet: 'finish', wood: 'darkWalnut' },
+  'kenney/pottedPlant': { plant: 'foliage', wood: 'finish', woodDark: 'charcoal' },
+  'kenney/rugRectangle': { carpet: 'finish', carpetDarker: 'finishDark' },
+  'kenney/lampRoundFloor': { metal: 'finish', lamp: 'shade' },
+};
+
+/**
+ * How a GLB is fitted. 'footprint' stretches it to the asset's footprint and
+ * height (tables, sofas, rugs: their size is what the layout plans with).
+ * 'height' scales it evenly to the asset's height and keeps its proportions
+ * (plants, lamps: the footprint is only their collision circle).
+ */
+const GLB_FIT: Record<GlbModelId, 'footprint' | 'height' | 'none'> = {
+  'kenney/table': 'footprint',
+  'kenney/chairCushion': 'none',
+  'kenney/loungeSofa': 'footprint',
+  'kenney/pottedPlant': 'height',
+  'kenney/rugRectangle': 'footprint',
+  'kenney/lampRoundFloor': 'height',
+};
+
+/** Scale that fits a model of `size` to a footprint and height. */
+export const glbScale = (
+  fit: 'footprint' | 'height' | 'none',
+  size: LoadedModel['size'],
+  fp: Footprint,
+  height: number,
+): [number, number, number] => {
+  if (fit === 'none') {
+    return [1, 1, 1];
+  }
+  const y = height / size.y;
+  if (fit === 'height') {
+    return [y, y, y];
+  }
+  const w = fp.shape === 'circle' ? fp.radius * 2 : fp.width;
+  const d = fp.shape === 'circle' ? fp.radius * 2 : fp.depth;
+  return [w / size.x, y, d / size.z];
+};
+
+const partSurface = (role: PartRole, finish: MaterialId, frame: MaterialId) => {
+  switch (role) {
+    case 'finish':
+      return surface(finish);
+    case 'finishDark':
+      return darkSurface(finish);
+    case 'frame':
+      return surface(frame);
+    default:
+      return surface(role);
+  }
+};
+
+const glbObject = (
+  id: GlbModelId,
+  model: LoadedModel,
+  finish: MaterialId,
+  frame: MaterialId,
+  scale: [number, number, number],
+) => {
+  const g = new THREE.Group();
+  const inner = new THREE.Group();
+  inner.scale.set(scale[0], scale[1], scale[2]);
+  const roles = PART_ROLES[id];
+  for (const part of model.parts) {
+    const m = mesh(part.geometry, partSurface(roles[part.material] ?? 'finish', finish, frame));
+    if (roles[part.material] === 'shade') {
+      m.castShadow = false;
+    }
+    inner.add(m);
+  }
+  g.add(inner);
+  return g;
+};
+
+/** Key that changes whenever an object's mesh must be rebuilt. */
+export const modelKey = (o: PlacedObject, asset?: AssetDefinition, ceiling = 3) =>
+  `${o.assetId}|${o.material ?? ''}|${o.table?.chairCount ?? 0}|${o.length ?? ''}|${asset?.fullHeight ? ceiling : ''}|${modelLibraryGeneration()}`;
+
+/** The procedural shape of an asset: drawn until its GLB has loaded, or when it has none. */
+const proceduralModel = (asset: AssetDefinition, finish: MaterialId, fp: Footprint, height: number): THREE.Group => {
+  const m = surface(finish);
   switch (asset.model) {
     case 'roundTable':
-      g = roundTable(fp.shape === 'circle' ? fp.radius : 0.5, m);
-      break;
+      return roundTable(fp.shape === 'circle' ? fp.radius : 0.5, m);
     case 'squareTable':
     case 'rectTable':
-      g = fp.shape === 'rect' ? rectTable(fp.width, fp.depth, m) : roundTable(0.5, m);
-      break;
+      return fp.shape === 'rect' ? rectTable(fp.width, fp.depth, m, surface(frameFor(finish))) : roundTable(0.5, m);
     case 'plant':
-      g = plant(m);
-      break;
+      return plant(m);
     case 'floorLamp':
-      g = floorLamp(m);
-      break;
+      return floorLamp(m);
     case 'sofa':
-      g = fp.shape === 'rect' ? sofa(fp.width, fp.depth, m) : new THREE.Group();
-      break;
+      return fp.shape === 'rect' ? sofa(fp.width, fp.depth, m) : new THREE.Group();
     case 'rug':
-      g = fp.shape === 'rect' ? rug(fp.width, fp.depth, m) : new THREE.Group();
-      break;
+      return fp.shape === 'rect' ? rug(fp.width, fp.depth, m) : new THREE.Group();
+    case 'column':
+      return fp.shape === 'rect' ? column(fp.width, fp.depth, height, m) : roundColumn(fp.radius, height, m);
+    case 'roundColumn':
+      return roundColumn(fp.shape === 'circle' ? fp.radius : 0.2, height, m);
+    case 'partition':
+      return fp.shape === 'rect' ? partition(fp.width, fp.depth, height, finish, !!asset.fullHeight) : new THREE.Group();
     default:
-      g = new THREE.Group();
+      return new THREE.Group();
   }
-  if (asset.model !== 'rug') {
+};
+
+/** `ceiling` is the room's wall height, used by full-height items (columns). */
+export const buildModel = (o: PlacedObject, asset: AssetDefinition, ceiling = 3): THREE.Group => {
+  const finish = o.material ?? asset.defaultMaterial;
+  const fp = footprintOf(asset, o);
+  const height = asset.fullHeight ? ceiling : asset.height;
+  const glb = getGlbModel(asset.glb);
+  const g =
+    glb && asset.glb
+      ? glbObject(asset.glb, glb, finish, frameFor(finish), glbScale(GLB_FIT[asset.glb], glb.size, fp, height))
+      : proceduralModel(asset, finish, fp, height);
+  if (asset.model !== 'rug' && asset.model !== 'partition') {
     // Soft contact shadow under the object; cheaper than shadow maps.
     const blob = new THREE.Mesh(
       geo('blob', () => new THREE.CircleGeometry(1, 40)),
@@ -210,9 +390,13 @@ export const buildModel = (o: PlacedObject, asset: AssetDefinition): THREE.Group
   if (asset.chairs && o.table) {
     // Chairs are children of the table in the table's local frame.
     const local = chairsForTable({ ...o, position: { x: 0, z: 0 }, rotation: 0 }, asset);
-    const frame = surface(o.material === 'marble' ? 'brushedMetal' : o.material ?? 'darkWalnut');
+    const frameId: MaterialId = o.material ? frameFor(o.material) : 'darkWalnut';
+    const frame = surface(frameId);
+    const chairGlb = getGlbModel(CHAIR_MODEL.glb);
     for (const c of local) {
-      const ch = chair(frame);
+      const ch = chairGlb
+        ? glbObject(CHAIR_MODEL.glb, chairGlb, finish, frameId, [1, 1, 1])
+        : chair(frame);
       ch.position.set(c.position.x, 0, c.position.z);
       ch.rotation.y = c.rotation;
       g.add(ch);
@@ -246,7 +430,7 @@ export const overrideMaterials = (g: THREE.Object3D, m: THREE.Material) => {
 
 /** Radius of a circle that covers the object and its chairs (selection ring). */
 export const coverRadius = (asset: AssetDefinition, o: PlacedObject) => {
-  const fp = asset.footprint;
+  const fp = footprintOf(asset, o);
   const base = fp.shape === 'circle' ? fp.radius : Math.hypot(fp.width, fp.depth) / 2;
   return base + (asset.chairs && o.table && o.table.chairCount > 0 ? 0.55 : 0.12);
 };

@@ -3,12 +3,12 @@ appId: org.reactjs.native.example.reserveme
 - tapOn:
     id: inspector-done
 - tapOn:
-    point: "50%,50%"
+    point: "50%,43%"   # room centre sits in the middle of the area the panels leave visible
 - assertVisible:
     id: inspector
 - swipe:
-    start: "50%,50%"
-    end: "28%,40%"
+    start: "50%,43%"
+    end: "28%,33%"
     duration: 1500
 - waitForAnimationToEnd
 - tapOn:

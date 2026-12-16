@@ -1,0 +1,106 @@
+{
+  "pack": "Kenney Furniture Kit 2.0",
+  "license": "CC0 1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "source": "https://kenney.nl/assets/furniture-kit",
+  "units": "metres, glTF Y-up, footprint centred on origin, base at y=0",
+  "models": {
+    "chairCushion": {
+      "role": "dining chair, cushioned",
+      "file": "chairCushion.glb",
+      "scale_applied": 1.9565,
+      "triangles": 198,
+      "materials": [
+        "wood",
+        "carpet"
+      ],
+      "size_m": {
+        "x": 0.391,
+        "y": 0.9,
+        "z": 0.391
+      },
+      "facing": "+Z (glTF)"
+    },
+    "table": {
+      "role": "rectangular table",
+      "file": "table.glb",
+      "scale_applied": 2.2954,
+      "triangles": 120,
+      "materials": [
+        "wood"
+      ],
+      "size_m": {
+        "x": 1.932,
+        "y": 0.75,
+        "z": 1.027
+      },
+      "facing": null
+    },
+    "loungeSofa": {
+      "role": "sofa",
+      "file": "loungeSofa.glb",
+      "scale_applied": 1.7391,
+      "triangles": 128,
+      "materials": [
+        "carpet",
+        "wood"
+      ],
+      "size_m": {
+        "x": 1.704,
+        "y": 0.8,
+        "z": 0.713
+      },
+      "facing": "+Z (glTF)"
+    },
+    "pottedPlant": {
+      "role": "potted plant",
+      "file": "pottedPlant.glb",
+      "scale_applied": 2.1406,
+      "triangles": 60,
+      "materials": [
+        "plant",
+        "wood",
+        "woodDark"
+      ],
+      "size_m": {
+        "x": 0.454,
+        "y": 1.4,
+        "z": 0.517
+      },
+      "facing": null
+    },
+    "lampRoundFloor": {
+      "role": "floor lamp",
+      "file": "lampRoundFloor.glb",
+      "scale_applied": 1.8605,
+      "triangles": 76,
+      "materials": [
+        "metal",
+        "lamp"
+      ],
+      "size_m": {
+        "x": 0.283,
+        "y": 1.6,
+        "z": 0.327
+      },
+      "facing": null
+    },
+    "rugRectangle": {
+      "role": "rectangular rug",
+      "file": "rugRectangle.glb",
+      "scale_applied": 1.9108,
+      "triangles": 28,
+      "materials": [
+        "carpet",
+        "carpetDarker"
+      ],
+      "size_m": {
+        "x": 3.0,
+        "y": 0.019,
+        "z": 1.758
+      },
+      "facing": null
+    }
+  },
+  "processing": "Joined to one mesh, scaled uniformly to metres, footprint centred, base at y=0 (Blender 5.2, script kept with the source pack)."
+}

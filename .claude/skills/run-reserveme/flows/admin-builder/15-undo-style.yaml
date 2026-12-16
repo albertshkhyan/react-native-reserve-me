@@ -1,0 +1,58 @@
+appId: org.reactjs.native.example.reserveme
+---
+# Two undos take back the lighting preset, then the theme; the plain look returns.
+- tapOn:
+    id: undo
+- assertVisible:
+    id: light-romantic
+    selected: true
+- tapOn:
+    id: undo
+- assertVisible:
+    id: theme-luxury
+    selected: false
+- assertVisible:
+    id: light-plain
+    selected: true
+- tapOn:
+    id: camera-free
+- waitForAnimationToEnd
+# Wall material (Room tab), then a per-item finish from the Inspector; all undone.
+- tapOn:
+    id: panel-room
+# Layout hints can push the Walls row below the panel's fold.
+# Swipe inside the panel: a swipe at screen centre would turn the 3D view.
+- swipe:
+    start: "50%,92%"
+    end: "50%,72%"
+- extendedWaitUntil:
+    visible:
+      id: wall-sage
+    timeout: 5000
+- tapOn:
+    id: wall-sage
+- assertVisible:
+    id: wall-sage
+    selected: true
+- tapOn:
+    id: undo
+- tapOn:
+    id: panel-items
+- tapOn:
+    id: tray-table.square
+- extendedWaitUntil:
+    visible:
+      id: inspector
+    timeout: 5000
+- tapOn:
+    id: finish-glass
+- assertVisible:
+    id: finish-glass
+    selected: true
+- tapOn:
+    id: undo
+- tapOn:
+    id: undo
+- assertVisible:
+    id: layout-stats
+    text: "3 tables · 16 seats"

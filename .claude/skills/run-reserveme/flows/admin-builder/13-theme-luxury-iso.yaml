@@ -1,0 +1,27 @@
+appId: org.reactjs.native.example.reserveme
+---
+# Style tab: the Luxury theme (marble floor, navy walls, marble tables,
+# romantic lighting) as one change, seen from the isometric camera.
+- runFlow:
+    when:
+      visible:
+        id: inspector-done
+    commands:
+      - tapOn:
+          id: inspector-done
+- tapOn:
+    id: panel-style
+- tapOn:
+    id: theme-luxury
+- assertVisible:
+    id: theme-luxury
+    selected: true
+- assertVisible:
+    id: light-romantic
+    selected: true
+- assertVisible:
+    id: layout-stats
+    text: "3 tables · 16 seats"
+- tapOn:
+    id: camera-isometric
+- waitForAnimationToEnd

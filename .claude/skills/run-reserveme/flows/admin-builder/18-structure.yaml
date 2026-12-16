@@ -1,0 +1,86 @@
+appId: org.reactjs.native.example.reserveme
+---
+# Columns, partitions and ceiling height: add a column and a low partition
+# from the Structure tray, lengthen and shorten the partition, lower the
+# ceiling. Then undo everything back to the saved plan.
+- tapOn:
+    id: panel-items
+- tapOn:
+    id: tray-tab-structure
+- extendedWaitUntil:
+    visible:
+      id: tray-structure.column.square
+    timeout: 5000
+- tapOn:
+    id: tray-structure.column.square
+- extendedWaitUntil:
+    visible:
+      id: inspector
+    timeout: 5000
+- assertVisible:
+    id: inspector-title
+    text: "Square column"
+- tapOn:
+    id: inspector-done
+- tapOn:
+    id: tray-structure.partition.low
+- extendedWaitUntil:
+    visible:
+      id: inspector-title
+      text: "Low partition"
+    timeout: 5000
+- assertVisible:
+    id: object-length
+    text: "Length 2 m"
+# It lands beside the tables, so it may have no room to grow at first:
+# shorten it twice, then lengthen it into the space it just freed.
+- tapOn:
+    id: length-minus
+- assertVisible:
+    id: object-length
+    text: "Length 1.75 m"
+- tapOn:
+    id: length-minus
+- assertVisible:
+    id: object-length
+    text: "Length 1.5 m"
+- tapOn:
+    id: length-plus
+- assertVisible:
+    id: object-length
+    text: "Length 1.75 m"
+- waitForAnimationToEnd
+- takeScreenshot: f18-partition
+- tapOn:
+    id: inspector-done
+- tapOn:
+    id: panel-room
+# The Ceiling row sits at the panel's fold under the layout hints: swipe
+# inside the panel (a swipe at screen centre would turn the 3D view).
+- swipe:
+    start: "50%,92%"
+    end: "50%,72%"
+- extendedWaitUntil:
+    visible:
+      id: room-height
+    timeout: 5000
+- assertVisible:
+    id: room-height
+    text: "Ceiling 3 m"
+- tapOn:
+    id: room-height-minus
+- assertVisible:
+    id: room-height
+    text: "Ceiling 2.8 m"
+# Six changes, six undos.
+- repeat:
+    times: 6
+    commands:
+      - tapOn:
+          id: undo
+- assertVisible:
+    id: room-height
+    text: "Ceiling 3 m"
+- assertVisible:
+    id: layout-stats
+    text: "3 tables · 16 seats"

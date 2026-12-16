@@ -20,10 +20,32 @@ export type IconName =
   | 'grid'
   | 'cube'
   | 'save'
-  | 'edit';
+  | 'edit'
+  | 'palette'
+  | 'ruler'
+  | 'mirror'
+  | 'group';
 
 const paths: Record<IconName, (c: string) => React.ReactNode> = {
   back: c => <Path d="M15 5 L8 12 L15 19" stroke={c} />,
+  ruler: c => (
+    <>
+      <Path d="M3 16 L16 3 L21 8 L8 21 Z" stroke={c} />
+      <Path d="M7 12 L9 14 M10 9 L12 11 M13 6 L15 8" stroke={c} />
+    </>
+  ),
+  mirror: c => (
+    <>
+      <Path d="M12 3 V21" stroke={c} strokeDasharray="2 2" />
+      <Path d="M9 7 L4 12 L9 17 Z M15 7 L20 12 L15 17 Z" stroke={c} />
+    </>
+  ),
+  group: c => (
+    <>
+      <Path d="M3 3 H8 M16 3 H21 V8 M21 16 V21 H16 M8 21 H3 V16 M3 8 V3" stroke={c} />
+      <Path d="M7 7 H12 V12 H7 Z M12 12 H17 V17 H12 Z" stroke={c} />
+    </>
+  ),
   undo: c => (
     <>
       <Path d="M9 14 L4 9 L9 4" stroke={c} />
@@ -55,6 +77,14 @@ const paths: Record<IconName, (c: string) => React.ReactNode> = {
     </>
   ),
   moon: c => <Path d="M19.5 14.5 A8 8 0 1 1 9.5 4.5 A6.5 6.5 0 0 0 19.5 14.5 Z" stroke={c} />,
+  palette: c => (
+    <>
+      <Path d="M12 3 A9 9 0 1 0 12 21 C13.5 21 14 20 13.4 18.8 C12.8 17.6 13.6 16 15 16 H17 A4 4 0 0 0 21 12 A9 9 0 0 0 12 3 Z" stroke={c} />
+      <Circle cx={7.5} cy={11} r={1.2} stroke={c} />
+      <Circle cx={10.5} cy={7} r={1.2} stroke={c} />
+      <Circle cx={15} cy={7.5} r={1.2} stroke={c} />
+    </>
+  ),
   eye: c => (
     <>
       <Path d="M2 12 C5.5 6 18.5 6 22 12 C18.5 18 5.5 18 2 12 Z" stroke={c} />
@@ -202,6 +232,31 @@ export const AssetGlyph = ({
         <>
           <Circle cx={22} cy={22} r={12} fill="#FFC978" opacity={0.35} />
           <Circle cx={22} cy={22} r={6} fill="#FFC978" />
+        </>
+      );
+      break;
+    case 'column':
+      body = (
+        <>
+          <Rect x={12} y={12} width={20} height={20} fill="none" stroke={color} strokeWidth={1.5} opacity={0.55} />
+          <Rect x={15} y={15} width={14} height={14} fill={color} />
+        </>
+      );
+      break;
+    case 'roundColumn':
+      body = (
+        <>
+          <Circle cx={22} cy={22} r={11} fill="none" stroke={color} strokeWidth={1.5} opacity={0.55} />
+          <Circle cx={22} cy={22} r={8} fill={color} />
+        </>
+      );
+      break;
+    case 'partition':
+      body = (
+        <>
+          <Rect x={5} y={20} width={34} height={4} rx={1} fill={color} />
+          <Rect x={5} y={17} width={3} height={10} fill={color} opacity={0.55} />
+          <Rect x={36} y={17} width={3} height={10} fill={color} opacity={0.55} />
         </>
       );
       break;

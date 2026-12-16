@@ -9,9 +9,10 @@ import { styles } from './styles';
 interface CuisineSectionProps {
   cuisines?: ICuisine[];
   onShowMore: () => void;
+  onCuisinePress?: (cuisine: ICuisine) => void;
 }
 
-const CuisineSection: FC<CuisineSectionProps> = ({ cuisines, onShowMore }) => {
+const CuisineSection: FC<CuisineSectionProps> = ({ cuisines, onShowMore, onCuisinePress }) => {
   if (!cuisines) {
     return null;
   }
@@ -26,7 +27,11 @@ const CuisineSection: FC<CuisineSectionProps> = ({ cuisines, onShowMore }) => {
               style={
                 index !== cuisines.length - 1 ? styles.cardContainer : undefined
               }>
-              <CuisineCard key={cuisine.id} cuisine={cuisine} />
+              <CuisineCard
+                key={cuisine.id}
+                cuisine={cuisine}
+                onPress={onCuisinePress && (() => onCuisinePress(cuisine))}
+              />
             </View>
           ))}
         </ScrollView>

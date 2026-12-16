@@ -7,6 +7,8 @@ import { SessionUser } from '@features/access';
  */
 export const MOCK_ACCOUNTS: SessionUser[] = [
   { id: 'acct-guest', email: 'guest@test.com', displayName: 'Guest', role: 'user' },
+  // A second guest, to check that one guest cannot take a table another holds.
+  { id: 'acct-guest-2', email: 'guest2@test.com', displayName: 'Second guest', role: 'user' },
   {
     id: 'acct-new-admin',
     email: 'new-admin@test.com',
@@ -29,6 +31,7 @@ export const MOCK_ACCOUNTS: SessionUser[] = [
 
 export const QUICK_LOGINS: { label: string; email: string }[] = [
   { label: 'Continue as Guest', email: 'guest@test.com' },
+  { label: 'Second Guest', email: 'guest2@test.com' },
   { label: 'New Restaurant Owner', email: 'new-admin@test.com' },
   { label: 'Existing Restaurant Owner', email: 'admin@test.com' },
   { label: 'Super Admin', email: 'superadmin@test.com' },

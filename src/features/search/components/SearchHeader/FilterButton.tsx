@@ -10,7 +10,12 @@ interface FilterButtonProps {
 
 const FilterButton: React.FC<FilterButtonProps> = ({ onPress }) => {
   return (
-    <TouchableOpacity style={styles.button} onPress={onPress}>
+    <TouchableOpacity
+      style={styles.button}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Party, date and time"
+      testID="search-filter">
       <FilterIcon
         color={theme.palette.common.gray[800]}
         width={16}

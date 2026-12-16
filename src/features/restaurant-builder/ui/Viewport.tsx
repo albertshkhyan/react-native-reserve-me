@@ -10,9 +10,109 @@ import {
 } from 'react-native';
 import { GLView, ExpoWebGLRenderingContext } from 'expo-gl';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { getFloor } from '@features/layout-engine';
-import { SceneController } from '../render/SceneController';
+import { formatDistance, getFloor, zoneSpec } from '@features/layout-engine';
+import { MEASURE_LABEL_ID, SceneController, ZoneLabelPosition } from '../render/SceneController';
+import { useBuilder } from '../state/builderStore';
 import { useInteraction } from './interaction';
+
+const LABEL_WIDTH = 140;
+
+/**
+ * Names of the functional zones, laid over the 3D view at each zone's centre.
+ * React renders the list only when the zones change; positions are written
+ * straight to the native views when the camera moves.
+ */
+type LabelSink = (positions: Map<string, ZoneLabelPosition>) => void;
+
+const ZoneLabels = ({
+  sinkRef,
+  sceneRef,
+}: {
+  sinkRef: React.MutableRefObject<LabelSink | null>;
+  sceneRef: React.MutableRefObject<SceneController | null>;
+}) => {
+  const { store } = useInteraction();
+  const zones = useBuilder(store, s => getFloor(s.doc, s.floorId).zones);
+  const measured = useBuilder(store, s =>
+    s.mode === 'edit' && s.measure?.a && s.measure.b ? formatDistance(s.measure.a, s.measure.b) : null,
+  );
+  const slotRef = (id: string) => (v: View | null) => {
+    if (v) {
+      refs.current.set(id, v);
+      const p = last.current.get(id);
+      if (p) {
+        place(new Map([[id, p]]));
+      }
+    } else {
+      refs.current.delete(id);
+    }
+  };
+  const refs = useRef(new Map<string, View>());
+  const last = useRef(new Map<string, ZoneLabelPosition>());
+
+  const place = useCallback((positions: Map<string, ZoneLabelPosition>) => {
+    last.current = positions;
+    for (const [id, p] of positions) {
+      refs.current.get(id)?.setNativeProps({
+        style: {
+          opacity: p.visible ? 1 : 0,
+          transform: [{ translateX: p.x - LABEL_WIDTH / 2 }, { translateY: p.y - 12 }],
+        },
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    sinkRef.current = place;
+    sceneRef.current?.invalidate();
+    return () => {
+      sinkRef.current = null;
+    };
+  }, [place, sinkRef, sceneRef]);
+
+  return (
+    <>
+      {(zones ?? []).map(z => {
+        const spec = zoneSpec(z.kind);
+        return (
+          <View
+            key={z.id}
+            ref={slotRef(z.id)}
+            pointerEvents="none"
+            style={labelStyles.slot}
+            testID={`zone-label-${z.kind}`}>
+            <View style={labelStyles.pill}>
+              <View style={[labelStyles.dot, { backgroundColor: spec.color }]} />
+              <Text style={labelStyles.text}>{spec.label}</Text>
+            </View>
+          </View>
+        );
+      })}
+      {measured && (
+        <View ref={slotRef(MEASURE_LABEL_ID)} pointerEvents="none" style={labelStyles.slot} testID="measure-label">
+          <View style={[labelStyles.pill, labelStyles.measurePill]}>
+            <Text style={labelStyles.text}>{measured}</Text>
+          </View>
+        </View>
+      )}
+    </>
+  );
+};
+
+const labelStyles = StyleSheet.create({
+  slot: { position: 'absolute', left: 0, top: 0, width: LABEL_WIDTH, alignItems: 'center', opacity: 0 },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(29,29,31,0.78)',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  dot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
+  measurePill: { borderWidth: 1, borderColor: '#FF4FA3' },
+  text: { color: '#FFFFFF', fontFamily: 'Roboto-Medium', fontSize: 12 },
+});
 
 /**
  * The 3D view. Gestures run on the JS thread and call straight into the
@@ -39,6 +139,7 @@ const Viewport = ({ onReady }: { onReady?: (scene: SceneController) => void }) =
   const viewRef = useRef<View>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const sceneRef = useRef<SceneController | null>(null);
+  const labelSink = useRef<LabelSink | null>(null);
   const mode = useRef<'none' | 'orbit' | 'move'>('none');
   const cover = useRef(new Animated.Value(1)).current;
   const [covered, setCovered] = useState(true);
@@ -69,6 +170,10 @@ const Viewport = ({ onReady }: { onReady?: (scene: SceneController) => void }) =
       const scene = new SceneController(gl as any, size.width, size.height);
       sceneRef.current = scene;
       interaction.scene = scene;
+      scene.onZoneLabels = p => labelSink.current?.(p);
+      if (interaction.band) {
+        scene.setVisibleBand(interaction.band.top, interaction.band.bottom);
+      }
       // Shader compilation makes the first frame slow; keep a cover over it.
       scene.onFirstFrame = () => {
         Animated.timing(cover, { toValue: 0, duration: 220, useNativeDriver: true }).start(() =>
@@ -82,7 +187,9 @@ const Viewport = ({ onReady }: { onReady?: (scene: SceneController) => void }) =
             console.log(
               `Builder perf: first frame ${scene.stats.firstFrameMs} ms JS; GPU per frame median ${
                 g[Math.floor(g.length / 2)]
-              } ms, max ${g[g.length - 1]} ms (n=${g.length})`,
+              } ms, max ${g[g.length - 1]} ms (n=${g.length}); ${scene.renderStats().calls} draw calls, ${
+                scene.renderStats().triangles
+              } triangles`,
             );
           }, 4000);
         }
@@ -95,14 +202,23 @@ const Viewport = ({ onReady }: { onReady?: (scene: SceneController) => void }) =
         const s = store.getState();
         if (force || s.doc !== last.doc || s.floorId !== last.floorId) {
           scene.setFloor(getFloor(s.doc, s.floorId));
-          scene.setTimeOfDay(s.doc.environment.timeOfDay);
+          scene.setEnvironment(s.doc.environment);
         }
-        if (force || s.selectedId !== last.selectedId) {
-          scene.setSelected(s.mode === 'edit' ? s.selectedId : null);
+        if (force || s.selectedId !== last.selectedId || s.extraIds !== last.extraIds) {
+          scene.setSelected(s.mode === 'edit' ? s.selectedId : null, s.extraIds);
         }
         if (force || s.mode !== last.mode) {
           scene.setPreview(s.mode === 'preview');
-          scene.setSelected(s.mode === 'edit' ? s.selectedId : null);
+          scene.setSelected(s.mode === 'edit' ? s.selectedId : null, s.extraIds);
+        }
+        if (force || s.measure !== last.measure || s.mode !== last.mode) {
+          scene.setMeasure(s.mode === 'edit' ? s.measure : null);
+        }
+        if (force || s.openingId !== last.openingId || s.mode !== last.mode) {
+          scene.setSelectedOpening(s.mode === 'edit' ? s.openingId : null);
+        }
+        if (force || s.zoneId !== last.zoneId || s.mode !== last.mode) {
+          scene.setSelectedZone(s.mode === 'edit' ? s.zoneId : null);
         }
         last = s;
       };
@@ -201,6 +317,7 @@ const Viewport = ({ onReady }: { onReady?: (scene: SceneController) => void }) =
             pointerEvents="none"
           />
         )}
+        <ZoneLabels sinkRef={labelSink} sceneRef={sceneRef} />
         {covered && (
           <Animated.View style={[styles.cover, { opacity: cover }]} pointerEvents="none">
             <ActivityIndicator color="#F8C102" />
