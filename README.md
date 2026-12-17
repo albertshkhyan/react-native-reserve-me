@@ -103,12 +103,72 @@ On the night, the owner seats the first guests and completes their booking. The 
 
 <sub>Recorded on an Android emulator while Maestro flows did the tapping. Tap circles were drawn in afterwards at the points Maestro tapped. Waits are cut, and some steps are sped up, at most 2×.</sub>
 
+## Builder V2: the same room in Unreal Engine
+
+> **Status:** in progress on the `feature/v2-modern` branch, not merged. V1 above stays the default; V2 is a switch on the owner's overview.
+
+The next builder keeps the floor plan, the rules and the controls in React Native and hands the drawing to Unreal Engine 5.9. On Android, Unreal runs inside the ReserveMe app as library modules in its own process, and the React Native sheet and toolbar sit over it in a transparent window. Touches on the room go to the engine; touches on the controls stay in React Native.
+
+<table>
+<tr>
+<td width="300"><img src="docs/media/v2-olive-house.gif" width="280" alt="Orbiting and pinching a restaurant room drawn by Unreal Engine, then selecting a table and changing its top to white marble" /></td>
+<td>
+
+### Orbit, pinch, select, recolour
+Olive House, a 48-item fixture, drawn by Unreal under the React Native overlay on an Android emulator. The owner orbits and pinches, frames the room, picks a table and gives it a white marble top. A move that would land on another table is refused by the host rules: "That would overlap T03".
+
+</td>
+</tr>
+<tr>
+<td><img src="docs/media/v2-selected-materials.png" width="280" alt="A selected round table with table top, chair seat and chair frame finishes in the bottom sheet" /></td>
+<td>
+
+### Finishes per item
+Every catalog item has its own finishes: table tops in oak, walnut, ash or white marble, chair seats in linen, sage velvet or cane, and the chair frames. A change is one edit in the document, so it goes through the same undo history as a move.
+
+</td>
+</tr>
+<tr>
+<td><img src="docs/media/v2-aurora-dining.png" width="280" alt="Aurora Dining, a V1 sample restaurant with 20 tables, drawn by Unreal" /></td>
+<td>
+
+### V1 plans open as they are
+Aurora Dining from the sample data, opened in V2 without touching the V1 layout: 107 items, every one drawn with its own mesh. Edits are journaled per venue and come back after the app is killed or the activity is recreated.
+
+</td>
+</tr>
+<tr>
+<td colspan="2">
+<p align="center">
+<img src="docs/media/v2-olive-house-bar.jpg" width="420" alt="Olive House at eye level: the bar with stools, pendant lamps and bentwood chairs" />
+<img src="docs/media/v2-olive-house-windows.jpg" width="420" alt="Olive House at eye level: a round table in front of two arched windows" />
+</p>
+
+### Eye level
+The same runtime on a Mac, at a guest's eye level: the fluted bar, globe pendants, bentwood chairs and arched windows. The camera presets (3D, plan, eye level) and the lighting are the engine's; the plan they draw is the same document V1 edits.
+
+</td>
+</tr>
+<tr>
+<td><img src="docs/media/v2-assets.png" width="280" alt="A contact sheet of V2 furniture, kitchen and structure meshes" /></td>
+<td>
+
+### Own assets
+V2 draws its 99-item catalog from 84 meshes built by Blender scripts in this project: three levels of detail and collision for each, seat sockets on the tables, and no third-party models in the Unreal build. Structure such as columns, partitions and rails is drawn by the engine from the plan. The interim three.js engine on the V2 branch still uses the Kenney models credited below.
+
+</td>
+</tr>
+</table>
+
+<sub>Prototype captures, not a release. The GIF and the three phone stills are from a development build on an Android emulator (API 35, arm64); the two wide eye-level shots are from the macOS build of the same runtime, with its debug buttons cropped out. Nothing here has run on a physical phone yet, and no frame rates are claimed.</sub>
+
 ## What's interesting under the hood
 
 - **3D on React Native 0.72 without a game engine.** The builder drives [three.js](https://threejs.org) 0.166 directly on `expo-gl`. React Three Fiber gave a blank canvas on this setup, so it was dropped. Gestures (orbit, pan, pinch, drag to place) go through Gesture Handler. Haptics give a tick on select, a light tap on placing and a warning when a move is refused.
 - **A small GLB reader.** three's `GLTFLoader` needs `TextDecoder`, which Hermes on RN 0.72 doesn't have. [`render/glb.ts`](src/features/restaurant-builder/render/glb.ts) reads the furniture models instead, and refuses files it can't draw correctly ([tests](src/features/restaurant-builder/__tests__/glbModels.test.ts)). An object keeps its simple built-in shape until its model loads, or if the model fails.
 - **A pure TypeScript layout engine** ([`layout-engine`](src/features/layout-engine)). The floor-plan document is in metres, immutable and versioned with migrations. Placement, collision, snapping, openings, zones, groups and undo history are plain functions, so they run in Jest without mocks.
 - **A pure TypeScript booking engine** ([`booking`](src/features/booking), [tests](src/features/booking/__tests__/engine.test.ts)). A booking is a half-open time interval that includes the turnaround. Holds expire, idempotency keys stop double submits, and a booking moves through pending, confirmed, seated, completed, cancelled and no-show. When a slot is taken, the engine suggests other times. Bookings point to tables by stable ids, so moving a table never rewrites a booking.
+- **V2 keeps the engine behind a protocol.** The host owns the document, the rules, undo history and saving; Unreal only renders, picks, handles gestures and previews a move. Messages between them are versioned, every edit carries a command id and the engine answers accepted or rejected, and the host checks the rules again before it commits. The same protocol drives an interim three.js engine, so the overlay and the rules can be tested without Unreal.
 - **Roles pick screens; the data layer checks ownership.** [`access/guards.ts`](src/features/access) sends each role to its own area, and the mock repositories check ownership on every read and write. A real backend will need to enforce the same rules on the server.
 
 ## Stack
@@ -117,6 +177,7 @@ On the night, the owner seats the first guests and completes their booking. The 
 |---|---|
 | App | React Native 0.72 (old architecture), TypeScript, Hermes |
 | 3D | three.js 0.166 on expo-gl 13 (Expo modules, SDK 49), expo-asset, expo-file-system |
+| 3D, V2 (in progress) | Unreal Engine 5.9 as Android library modules in the app, Blender asset pipeline; the V2 branch runs on Expo 57 / React Native 0.86 |
 | Interaction | react-native-gesture-handler, Reanimated 3, expo-haptics |
 | State and data | Redux Toolkit, RTK Query, redux-persist, AsyncStorage |
 | Navigation | React Navigation 6 (stack + bottom tabs) |
@@ -186,6 +247,7 @@ Without `ANDROID=1`, the same flows run on the iOS simulator; see [`run-reservem
 - [Technical architecture](docs/admin-builder/technical-architecture.md)
 - [Booking engine plan](docs/booking-engine/implementation-plan.md)
 - [Living Restaurant roadmap](docs/living-restaurant/roadmap.md): the feature registry with evidence, what's next, and performance budgets. So far, performance has been measured only on the iOS simulator and an Android emulator.
+- Builder V2: the architecture decisions, the engine protocol and the host contract are in `docs/builder-v2/` on the `feature/v2-modern` branch.
 
 ## Credits
 
